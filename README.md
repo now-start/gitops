@@ -36,7 +36,7 @@ actionlint와 기존 Bats 계약 테스트를 실행합니다. 로컬에서도
 | `postgres` | `postgres/docker-compose.yml` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크(NFS 사용 안 함) |
 | `edge` | `edge/docker-compose.yml` | Cloudflare Tunnel 커넥터, Traefik 내부 라우터, 조회 전용 Docker API 프록시 | Cloudflare 원격 관리 터널, 매니저 Docker 소켓; `edge_public` 생성 |
 | `evergreen` | `evergreen/docker-compose.yml` | 로또·코인 서비스 | `platform_default` |
-| `bitwarden` | `bitwarden/docker-compose.yml` | Vaultwarden | `edge_public`, NFS |
+| `bitwarden` | `bitwarden/docker-compose.yml` | Vaultwarden; [PostgreSQL 이전 절차](docs/bitwarden-postgresql-migration.md) | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB, NFS(첨부 파일·`rsa_key`) |
 | `flame` | `flame/docker-compose.yml` | Flame 대시보드 | `edge_public`, NFS |
 | `renovate` | `renovate/docker-compose.yml` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 |
 
@@ -399,6 +399,7 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
   다른 네트워크를 가리키는 `traefik.swarm.network` 라벨은 쓰지 않습니다.
 
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
+  `bitwarden`은 `postgres_haproxy`에 접속하려고 `platform_default`도 연결합니다.
 - 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
   DB 등 공개하지 않는 서비스는 `edge_public`에 연결하지 않습니다.
 
@@ -638,7 +639,7 @@ Renovate가 같은 버전을 즉시 다시 제안하지 않도록 커밋을 되�
 
 | 스택 | 필수 변수 |
 | --- | --- |
-| `bitwarden` | `BITWARDEN_SSO_CLIENT_SECRET` |
+| `bitwarden` | `BITWARDEN_SSO_CLIENT_SECRET`, `BITWARDEN_DB_PASSWORD` |
 | `grafana` | `GRAFANA_OAUTH_CLIENT_SECRET`, `GRAFANA_SMTP_PASSWORD` |
 | `platform` | `SPRING_ENCRYPT_KEY` |
 | `flame` | `FLAME_PASSWORD` |
@@ -659,7 +660,8 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - Portainer 기본 오버레이는 VXLAN 트래픽을 Tailscale에 맞추기 위해 MTU `1200`을 사용합니다.
 - 모든 스택 소유 오버레이 네트워크는 MTU `1200`을 사용합니다. 변경된 스택을 재배포하기 전에 기존 네트워크를 다시 생성하세요.
 - 포트를 공개하는 서비스를 배포하기 전에 Swarm `ingress` 네트워크를 MTU `1200`으로 다시 생성합니다.
-- `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
+- `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
+- `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다. 기존 SQLite 데이터는 [이전 절차](docs/bitwarden-postgresql-migration.md)로 먼저 옮깁니다.
 - `portainer`, `platform`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
 - 배치 가능한 모든 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서 NFSv4를 마운트할 수 있어야 합니다.
@@ -681,7 +683,7 @@ docker network create --driver overlay --ingress \
 운영용이 아닌 임시 값으로 환경 변수 치환을 검증합니다.
 
 ```sh
-BITWARDEN_SSO_CLIENT_ID=test BITWARDEN_SSO_CLIENT_SECRET=test \
+BITWARDEN_SSO_CLIENT_SECRET=test BITWARDEN_DB_PASSWORD=test \
   docker stack config -c bitwarden/docker-compose.yml >/dev/null
 
 FLAME_PASSWORD=test docker stack config -c flame/docker-compose.yml >/dev/null

@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Syntax validation only; no image pull, secret creation, or deployment.
+      BITWARDEN_DB_PASSWORD: test
       BITWARDEN_SSO_CLIENT_SECRET: test
       CLOUDFLARE_TUNNEL_TOKEN: test
       FLAME_PASSWORD: test
