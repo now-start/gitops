@@ -28,15 +28,31 @@ services:
   bitwarden:
     <<: *service-defaults
     image: vaultwarden/server:1.37.5
+    # 로그인 토큰 서명 키를 Portainer 변수에서 받아 시작할 때마다 쓴다. 어느 노드에서 떠도 같은 키라
+    # 세션이 유지되고 NFS가 필요 없다. 키를 쓴 뒤 변수를 지워 Vaultwarden 프로세스에는 넘기지 않는다.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        printf '%s' "$$RSA_KEY_B64" | base64 -d > /data/rsa_key.pem
+        grep -q 'PRIVATE KEY' /data/rsa_key.pem || { echo 'RSA_KEY_B64 is not a PEM private key' >&2; exit 1; }
+        unset RSA_KEY_B64
+        exec /start.sh
     environment:
       TZ: Asia/Seoul
       DOMAIN: https://bitwarden.nowstart.org
       # 금고 데이터는 Patroni PostgreSQL의 bitwarden DB에 둔다.
       # libpq가 URL에 없는 사용자·비밀번호를 PGUSER·PGPASSWORD에서 읽으므로 비밀번호만 Portainer 변수로 받는다.
-      # 첨부 파일·Send·rsa_key·아이콘 캐시는 계속 /data(NFS)에 남는다.
       DATABASE_URL: postgresql://postgres_haproxy:5432/bitwarden?sslmode=require
       PGUSER: bitwarden
       PGPASSWORD: ${BITWARDEN_DB_PASSWORD:?BITWARDEN_DB_PASSWORD is required}
+      RSA_KEY_FILENAME: /data/rsa_key
+      RSA_KEY_B64: ${BITWARDEN_RSA_KEY_B64:?BITWARDEN_RSA_KEY_B64 is required}
+      # /data는 노드마다 따로 생기는 캐시 볼륨이라 파일을 보관할 수 없고, 공식 이미지에는 S3 저장 기능이 없다.
+      # 첨부 파일과 파일 Send 업로드를 막는다. 텍스트 Send는 DB에 저장된다.
+      USER_ATTACHMENT_LIMIT: "0"
+      ORG_ATTACHMENT_LIMIT: "0"
+      USER_SEND_LIMIT: "0"
       SSO_ENABLED: "true"
       # SSO 장애 중에도 이메일과 마스터 비밀번호로 로그인할 수 있게 직접 로그인을 허용한다.
       SSO_ONLY: "false"
@@ -48,7 +64,7 @@ services:
       SSO_CLIENT_ID: "1db429ff8c99accb53cdf5d989e70c91"
       SSO_CLIENT_SECRET: ${BITWARDEN_SSO_CLIENT_SECRET:-}
     volumes:
-      - bitwarden_data:/data
+      - bitwarden_cache:/data
     # 공개는 edge_public으로 받고, DB는 platform_default의 postgres_haproxy로 접속한다.
     networks:
       - default
@@ -79,10 +95,9 @@ networks:
     external: true
     name: platform_default
 
+# 노드마다 따로 생기는 로컬 볼륨. 아이콘 캐시·임시 파일과 시작할 때 쓰는 rsa_key만 담으므로 사라져도 된다.
+# 이름 있는 볼륨이어야 Vaultwarden의 영구 볼륨 검사를 통과한다.
+# 예전 bitwarden_data는 노드에 NFS 옵션으로 이미 만들어져 있어 같은 이름을 쓰면 NFS를 계속 마운트하므로 이름을 바꾼다.
 volumes:
-  bitwarden_data:
+  bitwarden_cache:
     driver: local
-    driver_opts:
-      type: nfs
-      o: addr=100.100.1.1,vers=4,hard
-      device: :/volume1/docker/bitwarden

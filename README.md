@@ -36,7 +36,7 @@ actionlint와 기존 Bats 계약 테스트를 실행합니다. 로컬에서도
 | `postgres` | `postgres/docker-compose.yml` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크(NFS 사용 안 함) |
 | `edge` | `edge/docker-compose.yml` | Cloudflare Tunnel 커넥터, Traefik 내부 라우터, 조회 전용 Docker API 프록시 | Cloudflare 원격 관리 터널, 매니저 Docker 소켓; `edge_public` 생성 |
 | `evergreen` | `evergreen/docker-compose.yml` | 로또·코인 서비스 | `platform_default` |
-| `bitwarden` | `bitwarden/docker-compose.yml` | Vaultwarden; [PostgreSQL 이전 절차](docs/bitwarden-postgresql-migration.md) | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB, NFS(첨부 파일·`rsa_key`) |
+| `bitwarden` | `bitwarden/docker-compose.yml` | Vaultwarden; [PostgreSQL 이전 절차](docs/bitwarden-postgresql-migration.md) | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB(NFS 사용 안 함) |
 | `flame` | `flame/docker-compose.yml` | Flame 대시보드 | `edge_public`, NFS |
 | `renovate` | `renovate/docker-compose.yml` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 |
 
@@ -639,7 +639,7 @@ Renovate가 같은 버전을 즉시 다시 제안하지 않도록 커밋을 되�
 
 | 스택 | 필수 변수 |
 | --- | --- |
-| `bitwarden` | `BITWARDEN_SSO_CLIENT_SECRET`, `BITWARDEN_DB_PASSWORD` |
+| `bitwarden` | `BITWARDEN_SSO_CLIENT_SECRET`, `BITWARDEN_DB_PASSWORD`, `BITWARDEN_RSA_KEY_B64` |
 | `grafana` | `GRAFANA_OAUTH_CLIENT_SECRET`, `GRAFANA_SMTP_PASSWORD` |
 | `platform` | `SPRING_ENCRYPT_KEY` |
 | `flame` | `FLAME_PASSWORD` |
@@ -683,7 +683,7 @@ docker network create --driver overlay --ingress \
 운영용이 아닌 임시 값으로 환경 변수 치환을 검증합니다.
 
 ```sh
-BITWARDEN_SSO_CLIENT_SECRET=test BITWARDEN_DB_PASSWORD=test \
+BITWARDEN_SSO_CLIENT_SECRET=test BITWARDEN_DB_PASSWORD=test BITWARDEN_RSA_KEY_B64=test \
   docker stack config -c bitwarden/docker-compose.yml >/dev/null
 
 FLAME_PASSWORD=test docker stack config -c flame/docker-compose.yml >/dev/null

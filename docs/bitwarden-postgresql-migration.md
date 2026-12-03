@@ -1,4 +1,4 @@
-# Bitwarden PostgreSQL 이전 절차
+# Bitwarden PostgreSQL 이전과 NFS 제거 절차
 
 `bitwarden` 스택의 Vaultwarden 금고 DB를 NFS 위의 SQLite(`/volume1/docker/bitwarden/db.sqlite3`)에서
 Patroni PostgreSQL의 `bitwarden` DB로 옮기는 절차입니다.
@@ -6,14 +6,22 @@ Patroni PostgreSQL의 `bitwarden` DB로 옮기는 절차입니다.
 이 클러스터에 맞춘 것입니다. 위키는 이 방법을 지원 대상이 아니라고(unsupported) 밝히고
 PostgreSQL 16·Vaultwarden 1.34.3에서만 시험했으므로, 반드시 백업을 먼저 만들고 진행합니다.
 
-이전 후에도 첨부 파일, Send 파일, `rsa_key`, 아이콘 캐시는 `/data`(NFS)에 남습니다.
-이 작업만으로 NOW_START NFS 의존이 없어지지는 않습니다.
+같은 작업에서 NFS 볼륨도 뺍니다. 이전이 끝나면 Vaultwarden은 NOW_START의 NFS를 쓰지 않습니다.
+
+| `/data` 항목 | 이전 후 |
+| --- | --- |
+| 금고 DB(`db.sqlite3`) | PostgreSQL `bitwarden` DB |
+| `rsa_key.pem` | Portainer 변수 `BITWARDEN_RSA_KEY_B64`를 받아 시작할 때마다 씁니다. 같은 키라 기존 로그인 세션이 유지됩니다. |
+| 첨부 파일, 파일 Send | 업로드를 막습니다(`USER_ATTACHMENT_LIMIT`·`ORG_ATTACHMENT_LIMIT`·`USER_SEND_LIMIT` = 0). 공식 이미지에는 S3 저장 기능이 없습니다. |
+| 아이콘 캐시, 임시 파일 | 노드마다 따로 생기는 로컬 볼륨 `bitwarden_cache`에 둡니다. 사라지면 다시 받습니다. |
+
+**기존 첨부 파일이 있으면 이 절차로 옮길 수 없습니다.** 4단계에서 확인하고, 있으면 그 자리에서 멈춥니다.
 
 ## 진행 순서
 
 3단계에서 Vaultwarden을 멈추고 7단계에서 다시 띄우므로 그동안 접속할 수 없습니다.
 
-GitOps 변경(`DATABASE_URL`, `platform_default` 연결)은 6단계까지 끝난 뒤 7단계에서 반영합니다.
+GitOps 변경(PostgreSQL 접속, `platform_default` 연결, NFS 볼륨 제거)은 6단계까지 끝난 뒤 7단계에서 반영합니다.
 먼저 반영하면 Vaultwarden이 빈 DB로 시작해 그 사이 SSO 첫 로그인이 새 계정을 만들 수 있고,
 뒤이은 데이터 적재(`data only`)가 그 행과 충돌합니다.
 
@@ -90,10 +98,15 @@ docker run --rm -v /volume1/docker/bitwarden:/vw alpine:3.22 sh -ec '
   sqlite3 /vw/db.sqlite3 "PRAGMA journal_mode=delete;"
   for t in users ciphers folders organizations attachments; do
     printf "%s %s\n" "$t" "$(sqlite3 /vw/db.sqlite3 "SELECT count(*) FROM $t;")"
-  done'
+  done
+  printf "file-sends %s\n" "$(sqlite3 /vw/db.sqlite3 "SELECT count(*) FROM sends WHERE atype = 1;")"'
 ```
 
 첫 줄이 `delete`이고 `db.sqlite3-wal`, `db.sqlite3-shm` 파일이 남아 있지 않아야 합니다.
+
+- `attachments`가 0이 아니면 **여기서 멈춥니다.** 이전 후에는 첨부 파일을 보관할 곳이 없습니다.
+  `docker service scale bitwarden_bitwarden=1`로 되돌리고, 첨부 파일을 내려받아 다른 곳에 옮긴 뒤 항목에서 지우고 처음부터 다시 진행합니다.
+- `file-sends`가 0이 아니면 그 파일 Send는 이전 후 열리지 않습니다. 텍스트 Send는 DB와 함께 옮겨집니다.
 
 ## 5. pgloader로 데이터 적재하기
 
@@ -155,13 +168,28 @@ UNION ALL SELECT 'attachments', count(*) FROM attachments;
 
 ## 7. GitOps 반영하기
 
-1. `DATABASE_URL`과 `platform_default` 연결을 담은 변경을 `main`에 머지합니다.
-   Portainer에 `BITWARDEN_DB_PASSWORD`가 아직 없으므로 자동 배포는 필수 변수 오류로 거부되고, 서비스는 멈춘 상태로 남습니다.
-2. Portainer의 `bitwarden` 스택에 `BITWARDEN_DB_PASSWORD`로 1단계의 비밀번호를 넣고 다시 배포합니다. 복제본이 1개로 돌아옵니다.
-3. 다음을 확인합니다.
-   - `docker service logs bitwarden_bitwarden`에 DB 오류가 없는지
+1. 이 변경을 `main`에 머지합니다.
+   Portainer에 `BITWARDEN_DB_PASSWORD`·`BITWARDEN_RSA_KEY_B64`가 아직 없으므로 자동 배포는 필수 변수 오류로 거부되고,
+   서비스는 멈춘 상태로 남습니다.
+2. NOW_START에서 기존 서명 키를 한 줄 base64로 출력합니다. 출력이 곧 비밀값이므로 Portainer 외에는 붙여 넣지 않습니다.
+
+   ```sh
+   docker run --rm -v /volume1/docker/bitwarden:/vw:ro alpine:3.22 base64 -w0 /vw/rsa_key.pem
+   ```
+
+3. Portainer의 `bitwarden` 스택에 두 변수를 넣고 다시 배포합니다. 복제본이 1개로 돌아옵니다.
+   - `BITWARDEN_DB_PASSWORD`: 1단계의 비밀번호
+   - `BITWARDEN_RSA_KEY_B64`: 2번의 출력
+4. 다음을 확인합니다.
+   - `docker service logs bitwarden_bitwarden`에 DB·키 오류가 없는지
+   - 이미 로그인한 기기가 다시 로그인하지 않고 동기화되는지(같은 서명 키가 들어갔다는 뜻입니다)
    - 이메일·마스터 비밀번호 로그인과 SSO 로그인이 되는지
-   - 항목, 폴더, 조직, 첨부 파일이 보이는지
+   - 항목, 폴더, 조직이 보이는지
+   - 아래 출력에 NFS 옵션이 없고 `bitwarden_bitwarden_cache`만 보이는지
+
+   ```sh
+   docker service inspect bitwarden_bitwarden --format '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}'
+   ```
 
 머지 전에 Portainer 변수만 넣고 다시 배포하면 이전 compose로 SQLite에 다시 붙습니다.
 그 뒤 저장한 항목은 PostgreSQL에 없으므로 순서를 지킵니다.
@@ -171,11 +199,22 @@ UNION ALL SELECT 'attachments', count(*) FROM attachments;
 - 변경을 되돌리고 Portainer에서 다시 배포하면 원래 `db.sqlite3`로 돌아갑니다.
   이전 작업은 SQLite 데이터를 바꾸지 않습니다(WAL 설정만 바뀝니다).
 - 전환 후 저장한 항목은 PostgreSQL에만 있으므로 롤백하면 사라집니다. 문제가 있으면 전환 직후에 판단합니다.
+- 되돌리면 NFS 볼륨 정의도 함께 돌아와 기존 `/volume1/docker/bitwarden`을 다시 씁니다.
 - 안정될 때까지 `db.sqlite3`와 3단계 백업을 지우지 않습니다.
+
+## 정리
+
+안정된 뒤 다음을 정리합니다.
+
+- 예전 볼륨을 지웁니다. 노드마다 `docker volume ls`로 `bitwarden_bitwarden_data`를 찾아 `docker volume rm`으로 지웁니다.
+  NFS 정의만 담은 볼륨이라 NAS의 파일은 지워지지 않습니다.
+- NAS의 `/volume1/docker/bitwarden`은 3단계 백업을 보관한 뒤 정리합니다.
 
 ## 남은 제약
 
-- 첨부 파일, Send, `rsa_key`, 아이콘 캐시는 NFS에 남으므로 NOW_START가 멈추면 Vaultwarden도 멈춥니다.
-  NFS까지 빼려면 첨부 파일용 다른 공유 저장소가 필요하고, `rsa_key`는 Portainer 변수에서 파일로 써 넣어야 합니다.
+- 첨부 파일과 파일 Send를 쓸 수 없습니다. 다시 쓰려면 S3 기능을 넣은 이미지를 직접 빌드해 S3 호환 저장소를 붙이거나,
+  공유 볼륨을 다시 둬야 합니다.
+- 아이콘 캐시는 노드마다 따로 쌓이므로 다른 노드로 옮겨 가면 아이콘을 다시 받습니다.
+- `BITWARDEN_RSA_KEY_B64`를 바꾸면 모든 기기에서 다시 로그인해야 합니다.
 - Patroni 장애 전환 중에는 연결이 끊겨 잠시 요청이 실패합니다.
   `postgres` 스택 이미지 업데이트로 세 멤버가 함께 재시작할 때도 짧게 중단됩니다.
