@@ -32,7 +32,11 @@ services:
       TZ: Asia/Seoul
       DOMAIN: https://bitwarden.nowstart.org
       SSO_ENABLED: "true"
-      SSO_ONLY: "true"
+      # SSO 장애 중에도 이메일과 마스터 비밀번호로 로그인할 수 있게 직접 로그인을 허용한다.
+      SSO_ONLY: "false"
+      # 직접 로그인을 열면 기본값으로 누구나 가입할 수 있으므로 일반 가입은 막는다.
+      # SSO 첫 로그인으로 계정을 만드는 것은 SSO_SIGNUPS_ALLOWED(기본 true)가 따로 정한다.
+      SIGNUPS_ALLOWED: "false"
       SSO_AUTH_ONLY_NOT_SESSION: "true"
       SSO_AUTHORITY: https://sso.nowstart.org/webman/sso
       SSO_CLIENT_ID: "1db429ff8c99accb53cdf5d989e70c91"
