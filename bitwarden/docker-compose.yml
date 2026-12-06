@@ -60,6 +60,7 @@ services:
       # SSO 첫 로그인으로 계정을 만드는 것은 SSO_SIGNUPS_ALLOWED(기본 true)가 따로 정한다.
       SIGNUPS_ALLOWED: "false"
       SSO_AUTH_ONLY_NOT_SESSION: "true"
+      SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION: "true"
       SSO_AUTHORITY: https://sso.nowstart.org/webman/sso
       SSO_CLIENT_ID: "1db429ff8c99accb53cdf5d989e70c91"
       SSO_CLIENT_SECRET: ${BITWARDEN_SSO_CLIENT_SECRET:-}
