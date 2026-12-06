@@ -203,6 +203,8 @@ services:
 
   # 내부 쓰기 접속점 postgres_haproxy:5432. 매니저마다 실행하고 Swarm VIP로 접근한다.
   # Patroni /primary가 200인 멤버만 선택하며 PostgreSQL TLS는 그대로 전달한다.
+  # 검사는 OPTIONS로 보낸다. Patroni가 상태 줄만 한 번에 응답하므로, GET처럼 본문을 쓰는 중에
+  # 검사 연결이 끊겨 Patroni 로그에 ConnectionResetError가 쌓이지 않는다.
   haproxy:
     <<: *service-defaults
     image: haproxy:3.4.9-alpine
@@ -237,7 +239,7 @@ services:
           default_backend postgres_primary
         backend postgres_primary
           option httpchk
-          http-check send meth GET uri /primary
+          http-check send meth OPTIONS uri /primary
           http-check expect status 200
           default-server inter 2s fall 2 rise 2 init-state fully-down on-marked-down shutdown-sessions resolvers docker resolve-prefer ipv4 init-addr last,libc,none
           server pg-a pg-a:5432 check port 8008
