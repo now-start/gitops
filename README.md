@@ -29,7 +29,7 @@ actionlint와 기존 Bats 계약 테스트를 실행합니다. 로컬에서도
 | 스택 | Compose 경로 | 용도 | 의존성 |
 | --- | --- | --- | --- |
 | `portainer` | `portainer/docker-compose.yml` | Portainer CE 기반 Swarm 관리 | `edge_public`, Synology Docker 볼륨 경로, NFS |
-| `grafana` | `grafana/docker-compose.yml` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, NFS |
+| `grafana` | `grafana/docker-compose.yml` | Grafana LGTM 기반 관측·모니터링; [NFS 제거 절차](docs/grafana-nfs-removal.md) | `platform_default`, `edge_public`, `GRAFANA_NODE`(기본 `NOW_START`) 로컬 디스크(NFS 사용 안 함) |
 | `platform` | `platform/docker-compose.yml` | Config, Eureka, Admin, Gateway | 공통 overlay 생성, `edge_public` |
 | `chzzk` | `chzzk/docker-compose.yml` | nyang-nyang-bot | `platform_default`, Config Server의 Google 키 JSON |
 | `barosteel` | `barosteel/docker-compose.yml` | Barosteel 회원·견적·포인트 서비스; [배포 입력값](barosteel/README.md) | `platform_default`, 기존 DB 시크릿 |
@@ -640,7 +640,7 @@ Renovate가 같은 버전을 즉시 다시 제안하지 않도록 커밋을 되�
 | 스택 | 필수 변수 |
 | --- | --- |
 | `bitwarden` | `BITWARDEN_SSO_CLIENT_SECRET`, `BITWARDEN_DB_PASSWORD`, `BITWARDEN_RSA_KEY_B64` |
-| `grafana` | `GRAFANA_OAUTH_CLIENT_SECRET`, `GRAFANA_SMTP_PASSWORD` |
+| `grafana` | `GRAFANA_OAUTH_CLIENT_SECRET`, `GRAFANA_SMTP_PASSWORD`, `GRAFANA_ADMIN_PASSWORD` |
 | `platform` | `SPRING_ENCRYPT_KEY` |
 | `flame` | `FLAME_PASSWORD` |
 | `renovate` | `RENOVATE_TOKEN` |
@@ -662,6 +662,8 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - 포트를 공개하는 서비스를 배포하기 전에 Swarm `ingress` 네트워크를 MTU `1200`으로 다시 생성합니다.
 - `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
 - `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다. 기존 SQLite 데이터는 [이전 절차](docs/bitwarden-postgresql-migration.md)로 먼저 옮깁니다.
+- `grafana`는 데이터를 노드 로컬 볼륨에 두므로 `GRAFANA_NODE`(기본 `NOW_START`)에서만 실행합니다. 기존 NFS 데이터는 [NFS 제거 절차](docs/grafana-nfs-removal.md)로 먼저 옮깁니다.
+  로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 `admin`과 `GRAFANA_ADMIN_PASSWORD`로 로그인합니다.
 - `portainer`, `platform`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
 - 배치 가능한 모든 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서 NFSv4를 마운트할 수 있어야 합니다.
@@ -688,8 +690,7 @@ BITWARDEN_SSO_CLIENT_SECRET=test BITWARDEN_DB_PASSWORD=test BITWARDEN_RSA_KEY_B6
 
 FLAME_PASSWORD=test docker stack config -c flame/docker-compose.yml >/dev/null
 
-GRAFANA_OAUTH_CLIENT_ID=test GRAFANA_OAUTH_CLIENT_SECRET=test \
-GRAFANA_SMTP_USER=test GRAFANA_SMTP_PASSWORD=test \
+GRAFANA_OAUTH_CLIENT_SECRET=test GRAFANA_SMTP_PASSWORD=test GRAFANA_ADMIN_PASSWORD=test \
   docker stack config -c grafana/docker-compose.yml >/dev/null
 
 SPRING_ENCRYPT_KEY=test docker stack config -c platform/docker-compose.yml >/dev/null
