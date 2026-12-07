@@ -40,9 +40,8 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       # SSO 장애 중에도 로컬 관리자 계정으로 로그인할 수 있게 로그인 폼을 SSO 버튼과 함께 연다.
       GF_AUTH_DISABLE_LOGIN_FORM: "false"
-      # 로컬 관리자 계정. DB에 사용자가 하나도 없을 때만 이 이름과 비밀번호로 만들어진다.
-      # Generic OAuth는 이름으로 기존 계정을 찾지 않으므로 Synology 사용자명과 같으면 그 사용자의 SSO 첫 로그인이 막힌다.
-      GF_SECURITY_ADMIN_USER: grafana-admin
+      # 로컬 관리자 admin의 비밀번호. DB에 사용자가 하나도 없을 때만 이 값으로 만들어진다.
+      # Generic OAuth는 이름으로 기존 계정을 찾지 않으므로 SSO 계정과 합쳐지지 않는다.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required}
       # 대시보드·알림 규칙·연락처·사용자는 Patroni PostgreSQL의 grafana DB에 둔다. 어느 노드에서 떠도 같은 값을 쓴다.
       # Spilo는 SSL 연결만 받는다. 연결 수는 롤의 CONNECTION LIMIT 20 안에 둔다.
@@ -90,11 +89,9 @@ services:
           memory: 2.5G
         reservations:
           memory: 2.5G
-      # B 지역의 Backup에서는 모든 앱의 텔레메트리가 지역을 건너오므로 A 지역 매니저에만 둔다.
       placement:
         constraints:
           - node.role == manager
-          - node.hostname != Backup
 
 networks:
   default:

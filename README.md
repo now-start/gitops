@@ -663,8 +663,8 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
 - `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다. 기존 SQLite 데이터는 [이전 절차](docs/bitwarden-postgresql-migration.md)로 먼저 옮깁니다.
 - `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다. 기존 SQLite 데이터는 [이전 절차](docs/grafana-postgresql-migration.md)로 먼저 옮깁니다.
-  Grafana는 A 지역 매니저(NOW_START, Worker)에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
-  로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `grafana-admin`으로 로그인합니다.
+  Grafana는 매니저에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
+  로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `admin`으로 로그인합니다.
 - `portainer`, `platform`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
 - 배치 가능한 모든 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서 NFSv4를 마운트할 수 있어야 합니다.
