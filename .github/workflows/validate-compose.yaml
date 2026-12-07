@@ -25,6 +25,7 @@ jobs:
       CLOUDFLARE_TUNNEL_TOKEN: test
       FLAME_PASSWORD: test
       GRAFANA_ADMIN_PASSWORD: test
+      GRAFANA_DB_PASSWORD: test
       GRAFANA_OAUTH_CLIENT_SECRET: test
       GRAFANA_SMTP_PASSWORD: test
       PGADMIN_EMAIL: test@example.com
