@@ -1,9 +1,9 @@
 # edge 스택: Cloudflare Tunnel과 Traefik
 
 `edge` 스택은 Cloudflare Tunnel 커넥터(`cloudflared`), 클러스터 내부 라우터(Traefik),
-Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
+Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
 커넥터가 Cloudflare로 바깥 방향 연결을 만들므로 공유기 포트포워딩·DDNS 없이 외부 요청을 받고,
-매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 세 서비스 모두 포트를 공개하지 않습니다.
+매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 네 서비스 모두 포트를 공개하지 않습니다.
 `edge`는 다른 스택에 의존하지 않으므로 가장 먼저 배포합니다.
 
 ```text
@@ -150,9 +150,7 @@ networks:
 컨테이너 포트를 알아내지 못하므로 이 라벨이 없는 서비스는 건너뜁니다. 같은 이유로 `edge_public`에 연결만 하고
 라벨 없이 자동 공개하는 방식은 쓰지 않으며, `traefik.enable=true`로 공개 대상을 명시합니다.
 
-Traefik이 overlay로 직접 연결하므로 Traefik으로만 공개하는 서비스에는 `ports`가 필요 없습니다.
-호스트 포트를 공개하는 서비스는 `platform`의 gateway(`8000`)와 `portainer`(`9443`)뿐이며,
-`9443`은 edge 장애 때 Tailscale로 접속하는 비상 경로입니다.
+Traefik이 overlay로 직접 연결하므로 서비스에 `ports`가 필요 없으며, 호스트 포트를 공개하는 서비스는 없습니다.
 `deploy.labels`만 바꾸면 태스크는 재시작되지 않지만, 네트워크나 공개 포트를 바꾸면 태스크가 다시 생성됩니다.
 
 ## 참고 사항
@@ -164,4 +162,4 @@ Traefik이 overlay로 직접 연결하므로 Traefik으로만 공개하는 서�
 - Cloudflare 무료 플랜은 요청 본문을 100MB로 제한합니다.
 - Portainer·pgAdmin 같은 관리 화면은 SSO나 Cloudflare Access 같은 인증을 앞에 두고 공개합니다.
 - Traefik과 socket-proxy는 상태 검사를 사용하며 healthy 태스크만 요청을 받습니다.
-  cloudflared는 이미지에 셸과 검사 도구가 없어 상태 검사를 두지 않습니다.
+  cloudflared는 이미지에 셸과 검사 도구가 없어 상태 검사를 두지 않으며, oauth2-proxy도 상태 검사 없이 실행합니다.

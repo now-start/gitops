@@ -1,6 +1,9 @@
 # chzzk 스택: 냥냥봇
 
 `platform_default`에 연결되므로 `platform` 스택을 먼저 배포합니다.
+Config Server에서 받는 접속 정보로 `postgres` 스택의 PostgreSQL `nyang_nyang_bot` DB를 사용합니다.
+업데이트가 실패하면 공통 정책대로 자동 롤백하지만 DB 변경은 되돌리지 않으므로, 스키마가 바뀌는 버전은
+이전 버전과 호환되는지 확인한 뒤 배포합니다([공통 배포 정책](../docs/deploy-policy.md#업데이트롤백재시작)).
 
 ## Google 서비스 계정 키
 

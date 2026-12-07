@@ -29,13 +29,7 @@ services:
     <<: *service-defaults
     image: REPLACE_IMAGE:0.0.0
     # 서비스에 필요한 설정만 주석을 해제해 사용합니다.
-    # HTTP 서비스는 공개 포트 대신 아래 deploy.labels와 edge 네트워크로 Traefik을 통해 공개합니다.
-    # ports는 HTTP가 아닌 프로토콜처럼 호스트 포트로 직접 받아야 할 때만 사용합니다.
-    # ports:
-    #   - target: 8080
-    #     published: 8080
-    #     protocol: tcp
-    #     mode: ingress
+    # 호스트 포트는 공개하지 않습니다. HTTP 서비스는 아래 deploy.labels와 edge 네트워크로 Traefik을 통해 공개합니다.
     # environment:
     #   TZ: UTC
     #   # Spring/Paketo 상태 검사 환경변수

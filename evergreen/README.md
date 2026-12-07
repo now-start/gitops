@@ -12,6 +12,10 @@ drain 상태로 전환하면 `coin`은 다른 노드로 장애 조치할 수 없
 
 Python으로 작성된 `coin`은 Spring 빌드팩 적용 대상이 아니므로 상태 검사를 두지 않습니다.
 
+`coin`은 Config Server에서 받는 접속 정보로 PostgreSQL `evergreen` DB를 사용합니다. 업데이트가 실패하면 공통 정책대로
+자동 롤백하지만 DB 변경은 되돌리지 않으므로, 스키마가 바뀌는 버전은 이전 버전과 호환되는지 확인한 뒤 배포합니다
+([공통 배포 정책](../docs/deploy-policy.md#업데이트롤백재시작)).
+
 ## lotto
 
 `lotto`는 Paketo health-checker로 상태를 검사하며, 브라우저 실행에 필요한 Playwright run image를 유지합니다.

@@ -105,11 +105,6 @@ services:
           memory: 2G
         reservations:
           memory: 0.9G
-    ports:
-      - target: 8000
-        published: 8000
-        protocol: tcp
-        mode: ingress
     environment:
       <<: *environment-defaults
       JAVA_TOOL_OPTIONS: -XX:MaxDirectMemorySize=256m

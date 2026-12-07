@@ -56,3 +56,11 @@
   파일별 `x-service-defaults`에서 상속합니다.
 - 서로 다른 스택은 독립 배포되므로 다른 파일의 앵커에 의존하지 않습니다.
 - 스택이 소유하는 overlay 네트워크는 MTU `1200`을 사용합니다(Tailscale 위 VXLAN).
+- 호스트 포트(`ports`)는 공개하지 않습니다. HTTP 서비스는 Traefik으로 공개합니다([새 서비스 공개하기](../edge/README.md#새-서비스-공개하기)).
+  HTTP가 아니어서 호스트 포트가 꼭 필요하면, 먼저 Swarm `ingress` 네트워크를 같은 MTU로 다시 만듭니다.
+
+  ```sh
+  docker network rm ingress
+  docker network create --driver overlay --ingress \
+    --opt com.docker.network.driver.mtu=1200 ingress
+  ```

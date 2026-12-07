@@ -28,6 +28,6 @@ Portainer의 진입점은 `agent`이므로 Docker API 협상 버전은 매니저
 
 - 평소에는 Traefik을 거쳐 `https://portainer.nowstart.org`로 접속합니다. 서버만 `edge_public`에 연결하고
   에이전트는 `portainer_default`에만 둡니다.
-- 호스트 포트 `9443`은 edge 장애 때 Tailscale로 접속하는 비상 경로로 남깁니다.
+- 호스트 포트는 공개하지 않습니다. edge 장애로 웹 화면에 접속할 수 없으면 매니저에서 `docker` CLI로 `edge` 스택을 복구합니다.
 - Portainer 데이터는 NFS(`100.100.1.1:/volume1/docker/portainer`)에 둡니다.
   서버 태스크가 배치될 매니저는 이 경로를 NFSv4로 마운트할 수 있어야 합니다.

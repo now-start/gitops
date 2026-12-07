@@ -37,8 +37,8 @@
 | `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
 | `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
-| `chzzk` | nyang-nyang-bot | `platform_default`, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
-| `evergreen` | 로또·코인 서비스 | `platform_default` | [evergreen](evergreen/README.md) |
+| `chzzk` | nyang-nyang-bot | `platform_default`, PostgreSQL `nyang_nyang_bot` DB, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
+| `evergreen` | 로또·코인 서비스 | `platform_default`, PostgreSQL `evergreen` DB(coin) | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
 | `flame` | Flame 대시보드 | `edge_public`, NFS | — |
 | `renovate` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 | [renovate](renovate/README.md) |
@@ -58,9 +58,9 @@
 
 ### 배포 순서
 
-`edge`는 다른 스택에 의존하지 않습니다. `portainer`·`platform`·`grafana`·`bitwarden`·`flame`은 `edge`가 만든
+`edge`는 다른 스택에 의존하지 않습니다. `portainer`·`platform`·`postgres`(pgAdmin)·`grafana`·`bitwarden`·`flame`은 `edge`가 만든
 `edge_public`을, 애플리케이션 스택은 `platform`이 만든 `platform_default`를,
-`grafana`·`bitwarden`은 `postgres`의 DB를 사용하므로 다음 순서로 배포합니다.
+`grafana`·`barosteel`·`chzzk`·`evergreen`·`bitwarden`은 `postgres`의 DB를 사용하므로 다음 순서로 배포합니다.
 
 1. `edge`
 2. `portainer`(수동), `platform`
@@ -96,27 +96,18 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - 모든 Swarm 노드는 Portainer Agent용 Docker 볼륨을 `/volume1/@docker/volumes`에 노출해야 합니다.
 - Portainer 기본 오버레이는 VXLAN 트래픽을 Tailscale에 맞추기 위해 MTU `1200`을 사용합니다.
 - 모든 스택 소유 오버레이 네트워크는 MTU `1200`을 사용합니다. 변경된 스택을 재배포하기 전에 기존 네트워크를 다시 생성하세요.
-- 포트를 공개하는 서비스를 배포하기 전에 Swarm `ingress` 네트워크를 MTU `1200`으로 다시 생성합니다.
-- `portainer`, `platform`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
+- `portainer`, `platform`, `postgres`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
 - `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
 - `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
   Grafana는 매니저에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
   로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `admin`으로 로그인합니다.
+- `barosteel`, `chzzk`, `evergreen`(coin)은 Config Server 설정으로 `postgres` 스택의 `barosteel`, `nyang_nyang_bot`, `evergreen` DB에 접속합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
 - NFS를 쓰는 스택(`portainer`, `flame`)의 태스크가 배치될 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서
   NFSv4를 마운트할 수 있어야 합니다. DSM NFS 권한은 Tailscale 클라이언트 대역 `100.64.0.0/10`을 허용해야 합니다.
 - 비공개 이미지를 사용하려면 매니저에서 `ghcr.io` 인증을 완료해야 합니다.
-- 공개 포트 `8000`(platform gateway), `9443`(portainer 비상 경로)을 사용할 수 있어야 합니다.
-
-Tailscale 기반 Swarm을 새로 초기화했다면, 포트를 공개하는 서비스를 배포하기 전에
-라우팅 메시 네트워크를 같은 MTU로 다시 생성합니다.
-
-```sh
-docker network rm ingress
-docker network create --driver overlay --ingress \
-  --opt com.docker.network.driver.mtu=1200 ingress
-```
+- 호스트 포트를 공개하는 서비스는 없습니다. 외부 공개는 모두 `edge`의 Traefik을 거칩니다([edge 안내](edge/README.md)).
 
 ## 공통 배포 정책
 

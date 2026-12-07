@@ -9,7 +9,7 @@
 
 `config`, `eureka`, `admin`, `gateway`는 global 모드로 매니저 노드마다 태스크를 하나씩 실행합니다.
 멀티플랫폼 이미지를 사용하므로 노드 아키텍처와 관계없이 배치됩니다.
-Gateway만 호스트 포트 `8000`을 공개하고, 외부 요청은 `edge_public`의 Traefik이 `spring.nowstart.org`로 받습니다.
+호스트 포트는 공개하지 않습니다. 외부 요청은 `edge_public`의 Traefik이 `spring.nowstart.org`로 받아 gateway로 보냅니다.
 
 ## Eureka 피어 탐색
 
@@ -24,8 +24,8 @@ Eureka는 공유 오버레이 네트워크의 `tasks.platform_eureka`를 통해 
 서비스 등록으로 피어 탐색과 레지스트리의 일치 여부를 확인합니다.
 각 태스크의 `/eureka/apps`를 직접 조회해 복제를 확인하세요.
 Compose 검증만으로는 노드 간 DNS나 복제를 확인할 수 없습니다.
-현재 업데이트 정책에는 애플리케이션 준비 상태 검사가 없으므로
-업데이트 중 레지스트리에 중단 없이 접근할 수 있다고 보장하지 않습니다.
+상태 검사는 각 태스크의 readiness만 보므로, 업데이트 중 피어 복제와
+레지스트리 접근이 끊기지 않는다고 보장하지는 않습니다.
 
 ## Admin과 Gateway 클러스터
 
