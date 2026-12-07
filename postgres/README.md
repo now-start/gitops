@@ -121,6 +121,3 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_name IN SCHEMA public GRANT SELECT ON TABL
 - 개발자에게 `pg_read_all_data`를 부여하지 않습니다. 모든 DB에 적용되어 `postgres` DB의 Spilo 로그 테이블까지 읽을 수 있습니다.
 - 모든 앱이 CPU, 메모리, 커넥션을 공유합니다. 앱별 커넥션 풀 크기의 합이 `max_connections`(`SHOW max_connections`)를
   넘지 않도록 `CONNECTION LIMIT`과 풀 크기를 맞춥니다.
-
-기존 SQLite 데이터를 이 클러스터로 옮긴 기록은 [Vaultwarden](../docs/archive/bitwarden-postgresql-migration.md),
-[Grafana](../docs/archive/grafana-postgresql-migration.md) 이전 절차를 참고합니다.

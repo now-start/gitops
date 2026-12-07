@@ -19,7 +19,7 @@
 | `.github/workflows/reusable-*.yaml`, `examples/`, `gradle/` | 앱 저장소가 쓰는 공통 CI와 호출 예제 |
 | `.github/workflows/validate-*.yaml`, `tests/` | 이 저장소 자체의 검사 |
 | [`renovate.json`](renovate.json) | Renovate 정책 ([안내](renovate/README.md)) |
-| `docs/` | 여러 스택에 걸친 문서([목록](#문서)). `docs/archive/`는 끝난 이전 작업 기록 |
+| `docs/` | 여러 스택에 걸친 문서([목록](#문서)) |
 
 - 앱 저장소는 `now-start/gitops@main`의 `.github/workflows/`와 `gradle/coverage.init.gradle` 경로를 직접 참조하므로 이 경로는 옮기지 않습니다.
 - Portainer는 스택마다 Compose 경로를 저장합니다. 스택 디렉터리나 파일 이름을 바꾸면 저장소만 바꿔서는 반영되지 않고,
@@ -36,7 +36,7 @@
 | `platform` | Config, Eureka, Admin, Gateway | `edge_public`. 공통 overlay `platform_default` 생성 | [platform](platform/README.md) |
 | `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
-| `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, 기존 DB 시크릿 | [barosteel](barosteel/README.md) |
+| `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
 | `chzzk` | nyang-nyang-bot | `platform_default`, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
 | `evergreen` | 로또·코인 서비스 | `platform_default` | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
@@ -45,8 +45,7 @@
 
 ## 배포 (Portainer GitOps)
 
-1. `grafana`, `platform`, `chzzk`, `postgres`, `edge`, `evergreen`, `bitwarden`, `flame`을 Git 연동 스택으로 생성합니다.
-   `barosteel`은 첫 배포 전에 검증된 이미지와 암호화된 Config Server 설정이 필요합니다([배포 안내](barosteel/README.md)).
+1. `portainer`를 제외한 스택을 Git 연동 스택으로 생성합니다.
    `portainer`는 자체 업데이트 실패로 관리 기능까지 중단되지 않도록 수동으로 관리합니다([안내](portainer/README.md)).
 2. 브랜치는 `main`, 스택 이름은 디렉터리 이름, Compose 경로는 `<스택>/docker-compose.yml`입니다.
 3. 각 `.env.example`의 변수에 해당하는 값을 Portainer 스택 환경 변수에 입력합니다.
@@ -100,10 +99,8 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - 포트를 공개하는 서비스를 배포하기 전에 Swarm `ingress` 네트워크를 MTU `1200`으로 다시 생성합니다.
 - `portainer`, `platform`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
-- `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다
-  ([DB 추가](postgres/README.md#애플리케이션-db-추가), [SQLite 이전 기록](docs/archive/bitwarden-postgresql-migration.md)).
-- `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다
-  ([DB 추가](postgres/README.md#애플리케이션-db-추가), [SQLite 이전 기록](docs/archive/grafana-postgresql-migration.md)).
+- `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
+- `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
   Grafana는 매니저에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
   로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `admin`으로 로그인합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
@@ -149,9 +146,6 @@ docker network create --driver overlay --ingress \
 릴리스가 없다면 기존 이미지를 검증한 뒤 재빌드 없이 누락된 릴리스를 복구합니다.
 체크아웃 대상과 이미지·릴리스의 소유 저장소는 호출한 애플리케이션 저장소입니다.
 
-기존 `now-start/workflow` 저장소는 이관 호환성을 위해 보존하며,
-새로 연결하는 애플리케이션은 이 저장소를 사용해야 합니다.
-
 ## 검증
 
 PR에서는 두 워크플로가 검사합니다.
@@ -195,10 +189,4 @@ docker service ps --no-trunc portainer_agent
 - 스택별 안내: [edge](edge/README.md), [portainer](portainer/README.md), [platform](platform/README.md),
   [postgres](postgres/README.md), [barosteel](barosteel/README.md), [chzzk](chzzk/README.md),
   [evergreen](evergreen/README.md), [renovate](renovate/README.md)
-- 끝난 작업 기록(`docs/archive/`):
-  [Vaultwarden PostgreSQL 이전](docs/archive/bitwarden-postgresql-migration.md),
-  [Grafana PostgreSQL 이전](docs/archive/grafana-postgresql-migration.md),
-  [Evergreen DB 조사](docs/archive/evergreen-db-inventory-2026-11-18.md),
-  [Evergreen PostgreSQL 전환 결과](docs/archive/evergreen-postgresql-migration.md),
-  [공통 overlay 이전](docs/archive/shared-overlay-migration.md),
-  [Swarm 메모리 측정 (2026-11-05)](docs/archive/swarm-memory-review-2026-11-05.md)
+- [Swarm 앱별 메모리 측정 (2026-11-05)](docs/swarm-memory-review-2026-11-05.md): 예약·한도 산정 근거. gateway·eureka 한도 축소는 아직 남아 있습니다

@@ -34,8 +34,6 @@ Admin은 Hazelcast로 인스턴스 이벤트를 공유하며 `tasks.platform_adm
 Gateway는 `platform_default`와 `edge_public`에 함께 연결되어 HOSTNAME이 IPv4 두 개로 풀리므로,
 Config Server와 같은 대역의 주소를 골라 Hazelcast에 사용합니다(platform 저장소 `docs/network-address-selection.md`).
 
-공통 overlay로 옮긴 과정과 검증 기준은 [공통 overlay 이전 기록](../docs/archive/shared-overlay-migration.md)에 있습니다.
-
 ## 상태 검사
 
 네 서비스 모두 Paketo health-checker로 `THC_PORT`(8081)의 `/actuator/health/readiness`를 검사합니다.

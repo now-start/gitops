@@ -26,9 +26,9 @@ x-service-defaults: &service-defaults
 
 services:
   barosteel:
+    <<: *service-defaults
     image: ghcr.io/now-start/barosteel:0.3.4
     user: root
-    <<: *service-defaults
     environment:
       TZ: UTC
       THC_PORT: "8081"

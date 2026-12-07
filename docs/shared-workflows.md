@@ -115,8 +115,6 @@ health-checker(`:latest`)이며 `BP_HEALTH_CHECKER_ENABLED=true`도 공통 워�
 - 배포 이미지: `{version}` (두 아키텍처를 포함한 manifest index)
 - 두 빌드 성공 후 각 이미지의 실제 플랫폼과 OCI revision을 검증하고 digest로 묶습니다.
 - 기존 버전 태그는 덮어쓰지 않습니다. 두 아키텍처와 소스 커밋이 모두 맞을 때만 재사용합니다.
-- 기존 AMD64 전용 태그를 전환하려면 애플리케이션 버전을 올려 새 이미지를 발행합니다.
-- ARM64 지원 태그가 레지스트리에 발행된 것을 확인한 뒤 Swarm의 x86_64 전용 배치 제약을 제거합니다.
 
 ## Python/uv
 
@@ -235,9 +233,7 @@ main push
                     공통 발행: {version} 또는 {module}-{version} tag/release 생성
 ```
 
-기존 애플리케이션 workflow에 남아 있는 `release` 트리거는 호환을 위해
-당장 제거하지 않아도 되지만, 이 orchestrator에서는 아무 작업도 실행하지
-않습니다. 각 애플리케이션을 수정할 기회가 있을 때 정리할 수 있습니다.
+애플리케이션 workflow에 `release` 트리거가 남아 있어도 이 orchestrator는 아무 작업도 실행하지 않으므로 지워도 됩니다.
 
 ## GitOps 승격과 롤백
 

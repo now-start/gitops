@@ -18,10 +18,4 @@ Python으로 작성된 `coin`은 Spring 빌드팩 적용 대상이 아니므로 
 공통 시작 유예 5분을 상속하고, 검사 간격 30초·제한 30초·연속 실패 3회, 업데이트·롤백 감시 5분을 유지합니다.
 시작 유예 중 계속 실패하면 unhealthy 판정이 업데이트 감시 종료 이후에 발생할 수 있습니다.
 
-시간대는 `coin`이 UTC로 전환했고, `lotto`는 전환 전까지 공통값(Asia/Seoul)을 유지합니다
-([시간대 규칙](../_template/README.md#시간대)).
-
-## 기록
-
-- [이관 전 운영 DB 조사 (2026-11-18)](../docs/archive/evergreen-db-inventory-2026-11-18.md)
-- [PostgreSQL 3.0.0 전환 결과](../docs/archive/evergreen-postgresql-migration.md)
+두 서비스 모두 `TZ: UTC`로 실행합니다([시간대 규칙](../_template/README.md#시간대)).

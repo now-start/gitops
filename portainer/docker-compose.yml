@@ -15,19 +15,13 @@ x-deploy-defaults: &deploy-defaults
     condition: any
     delay: 5s
 
-x-healthcheck-defaults: &healthcheck-defaults
-  interval: 30s
-  timeout: 30s
-  retries: 3
-  start_period: 5m
-
 x-service-defaults: &service-defaults
   stop_grace_period: 5m
 
 services:
   agent:
     <<: *service-defaults
-    # Docker API versions differ; the entry point stays on 1.43 managers.
+    # 노드마다 Docker API 버전이 달라 진입점은 API 1.43 매니저에 둔다.
     image: portainer/agent:2.45.4
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
@@ -46,7 +40,7 @@ services:
 
   agent-worker:
     <<: *service-defaults
-    # Do not publish ports: ingress can select the wrong Serf advertise IP.
+    # 포트를 공개하지 않는다. ingress가 Serf 광고 IP를 잘못 고를 수 있다.
     image: portainer/agent:2.45.4
     environment:
       AGENT_CLUSTER_ADDR: tasks.agent

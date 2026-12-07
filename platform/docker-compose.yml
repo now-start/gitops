@@ -39,10 +39,6 @@ x-service-defaults: &service-defaults
     THC_PORT: "8081"
     THC_PATH: /actuator/health/readiness
     SPRING_CONFIG_IMPORT: configserver:http://config:8888
-  deploy:
-    <<: *deploy-defaults
-    mode: replicated
-    replicas: 1
 
 services:
   config:
@@ -91,7 +87,7 @@ services:
     <<: *service-defaults
     image: ghcr.io/now-start/gateway:6.2.12
     # 내부 서비스와는 platform_default로, 공개는 edge_public으로 받는다.
-    # HOSTNAME이 IPv4 두 개로 풀리므로 6.2.9부터 Config Server 기준으로 Hazelcast 주소를 고르고
+    # HOSTNAME이 IPv4 두 개로 풀리므로 Config Server 기준으로 Hazelcast 주소를 고르고
     # 그 주소에만 바인딩한다(platform 저장소 docs/network-address-selection.md).
     networks:
       - default

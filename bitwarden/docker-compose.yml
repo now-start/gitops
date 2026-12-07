@@ -97,7 +97,6 @@ networks:
 
 # 노드마다 따로 생기는 로컬 볼륨. 아이콘 캐시·임시 파일과 시작할 때 쓰는 rsa_key만 담으므로 사라져도 된다.
 # 이름 있는 볼륨이어야 Vaultwarden의 영구 볼륨 검사를 통과한다.
-# 예전 bitwarden_data는 노드에 NFS 옵션으로 이미 만들어져 있어 같은 이름을 쓰면 NFS를 계속 마운트하므로 이름을 바꾼다.
 volumes:
   bitwarden_cache:
     driver: local
