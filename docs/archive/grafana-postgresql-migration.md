@@ -26,7 +26,7 @@ GitOps 변경은 먼저 머지해도 됩니다. Portainer에 `GRAFANA_DB_PASSWOR
 
 ## 1. DB와 롤 만들기
 
-[PostgreSQL 애플리케이션 DB 추가](../README.md#postgresql-애플리케이션-db-추가)와 같이
+[PostgreSQL 애플리케이션 DB 추가](../../postgres/README.md#애플리케이션-db-추가)와 같이
 pgAdmin Query Tool에서 `postgres` 계정으로 한 문장씩 실행합니다.
 비밀번호는 `openssl rand -hex 24`로 만듭니다. 5단계의 `GRAFANA_DB_PASSWORD`와 6단계의 적재 파일에 씁니다.
 

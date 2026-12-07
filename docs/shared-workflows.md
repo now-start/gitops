@@ -106,6 +106,11 @@ health-checker(`:latest`)이며 `BP_HEALTH_CHECKER_ENABLED=true`도 공통 워�
 앱 Gradle에서는 `buildpacks`를 지정하지 않습니다. 직접 지정하면 그 목록이 기본값을
 대신하므로 health-checker를 포함해야 하고, 빠진 이미지는 push 전에 실패합니다.
 
+빌더를 고정하지 않으므로 upstream `latest`가 잘못 발행되면 빌드가 실패합니다.
+2026-10-24에는 빌더 `latest`가 ARM64 단일 manifest를 가리켜 AMD64 빌드가 실패했습니다.
+이때는 해당 아키텍처 빌드가 push 전에 실패해 이미지가 발행되지 않으므로, upstream manifest가 복구된 뒤 다시 실행합니다.
+두 아키텍처 러너는 빌더를 따로 받으므로, 그 사이 `latest`가 바뀌면 한 버전 안에서 아키텍처별 빌더 버전이 다를 수 있습니다.
+
 - 중간 이미지: `build-{source-sha}-amd64`, `build-{source-sha}-arm64`
 - 배포 이미지: `{version}` (두 아키텍처를 포함한 manifest index)
 - 두 빌드 성공 후 각 이미지의 실제 플랫폼과 OCI revision을 검증하고 digest로 묶습니다.
@@ -204,7 +209,9 @@ Docker image:  ghcr.io/now-start/config:2.1.14
 CI가 같은 GitOps 리비전의 `gradle/coverage.init.gradle`을 읽어 기본 JVM 테스트를 한 번 실행하고 HTML·XML 보고서를 만듭니다.
 루트 빌드는 JVM 모듈을 합산하고, `module`을 지정한 빌드는 해당 모듈을 측정합니다.
 측정 범위에 기본 JVM 테스트 소스가 없으면 빌드는 계속하고 배지 게시는 생략합니다.
-PR에서는 Actions 요약과 산출물을 확인할 수 있습니다. 최신 main의 성공한 측정값은 서비스 저장소의 `coverage` 브랜치에 라인·분기 배지로 게시됩니다.
+PR에서는 Actions 요약과 산출물을 확인할 수 있습니다. 최신 main의 성공한 측정값은 버전 태그가 이미 있어도 서비스 저장소의 `coverage` 브랜치에 라인·분기 배지로 게시됩니다.
+`jacoco-coverage-<모듈 또는 root>`와 `jacoco-badge-<모듈 또는 root>` 산출물은 30일 보관합니다.
+배지 파일은 `jacoco.svg`, `jacoco-branches.svg`이며, `module`을 지정한 빌드는 `coverage` 브랜치의 모듈 디렉터리(예: `gateway/`)에 저장합니다.
 
 GitOps를 서비스와 나란히 체크아웃하면 로컬에서도 `./gradlew -I ../gitops/gradle/coverage.init.gradle check`로 같은 보고서를 생성할 수 있습니다.
 특정 모듈은 `./gradlew -I ../gitops/gradle/coverage.init.gradle -Dnowstart.coverage.module=gateway :gateway:check`처럼 실행합니다.

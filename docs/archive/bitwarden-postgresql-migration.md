@@ -27,7 +27,7 @@ GitOps 변경(PostgreSQL 접속, `platform_default` 연결, NFS 볼륨 제거)�
 
 ## 1. DB와 롤 만들기
 
-[PostgreSQL 애플리케이션 DB 추가](../README.md#postgresql-애플리케이션-db-추가)와 같이
+[PostgreSQL 애플리케이션 DB 추가](../../postgres/README.md#애플리케이션-db-추가)와 같이
 pgAdmin Query Tool에서 `postgres` 계정으로 한 문장씩 실행합니다.
 비밀번호는 `openssl rand -hex 24`로 만듭니다. hex 문자만 쓰므로 접속 URL에서 인코딩할 필요가 없습니다.
 
