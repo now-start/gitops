@@ -27,8 +27,6 @@ x-service-defaults: &service-defaults
   environment: &environment-defaults
     TZ: UTC
     SPRING_CONFIG_IMPORT: configserver:http://config:8888
-  deploy:
-    <<: *deploy-defaults
 
 services:
   lotto:
@@ -55,18 +53,10 @@ services:
     image: ghcr.io/now-start/evergreen:3.0.1
     environment:
       <<: *environment-defaults
-      # coin은 UTC로 전환했다. lotto는 전환 전까지 공통값(Asia/Seoul)을 유지한다.
-      # Empty uses socket.gethostname() and overrides Spring-only placeholders.
+      # 빈 값이면 socket.gethostname()을 쓰며, Spring 전용 placeholder가 든 값을 덮어쓴다.
       EUREKA_INSTANCE_HOSTNAME: ""
     deploy:
       <<: *deploy-defaults
-      # 3.x uses PostgreSQL; an automatic rollback to 2.x cannot use that database.
-      update_config:
-        parallelism: 1
-        order: stop-first
-        failure_action: pause
-        monitor: 5m
-        delay: 10s
       replicas: 1
       resources:
         limits:

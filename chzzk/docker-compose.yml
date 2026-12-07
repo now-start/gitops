@@ -2,7 +2,7 @@ x-deploy-defaults: &deploy-defaults
   update_config:
     parallelism: 1
     order: stop-first
-    failure_action: pause
+    failure_action: rollback
     monitor: 5m
     delay: 10s
   rollback_config:
@@ -26,9 +26,9 @@ x-service-defaults: &service-defaults
 
 services:
   nyang-nyang-bot:
+    <<: *service-defaults
     image: ghcr.io/now-start/nyang-nyang-bot:6.0.4
     user: root
-    <<: *service-defaults
     environment:
       TZ: UTC
       THC_PORT: "8081"

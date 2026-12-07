@@ -9,11 +9,11 @@ NFS 서버 기본값은 `100.100.1.1`, 공유 경로 예제는 `/volume1/docker/
 1. 이 디렉터리를 새 스택 디렉터리로 복사합니다.
 2. `app`을 서비스 이름으로, `REPLACE_IMAGE:0.0.0`을 고정 버전 이미지로 바꿉니다.
 3. NFS 기본값 `100.100.1.1:/volume1/docker/app`에서 `app`을 해당 서비스의 공유 디렉터리로 바꿉니다. 저장소가 필요 없으면 서비스의 `volumes`와 최상위 `volumes`를 함께 제거합니다.
-4. 필요한 포트·환경변수·상태 검사 항목만 주석을 해제합니다. 애플리케이션은 `TZ: UTC` 예제를 그대로 사용합니다(아래 "시간대" 참고). Spring/Paketo 이미지에서는 `THC_PORT: "8081"`, `THC_PATH: /actuator/health/readiness`와 `/workspace/health-check` 예제를 함께 활성화합니다.
+4. 필요한 환경변수·상태 검사 항목만 주석을 해제합니다. 애플리케이션은 `TZ: UTC` 예제를 그대로 사용합니다(아래 "시간대" 참고). Spring/Paketo 이미지에서는 `THC_PORT: "8081"`, `THC_PATH: /actuator/health/readiness`와 `/workspace/health-check` 예제를 함께 활성화합니다.
 5. `replicas`를 지정하거나, 노드마다 실행하려면 `mode: global`로 바꾸고 `replicas`를 제거합니다.
-6. 외부에 공개할 HTTP 서비스는 공개 포트 대신 Traefik으로 공개합니다. 서비스의 `networks`, `deploy.labels`와
+6. 호스트 포트는 공개하지 않고, 외부에 공개할 HTTP 서비스는 Traefik으로만 공개합니다. 서비스의 `networks`, `deploy.labels`와
    최상위 `edge` 네트워크 주석을 해제하고, 포트 라벨의 `app`을 스택 이름으로, `8080`을 컨테이너 포트로 바꿉니다.
-   호스트 이름은 `<스택 이름>.nowstart.org`가 됩니다. 자세한 규칙은 저장소 README의 "Cloudflare Tunnel과 Traefik"을 봅니다.
+   호스트 이름은 `<스택 이름>.nowstart.org`가 됩니다. 자세한 규칙은 [edge 안내](../edge/README.md#새-서비스-공개하기)를 봅니다.
 7. `docker stack config -c <stack>/docker-compose.yml`로 검증한 뒤 배포합니다.
 
 서비스를 추가할 때도 `service-defaults`와 `deploy-defaults`를 상속합니다.

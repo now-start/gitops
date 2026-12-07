@@ -1,0 +1,165 @@
+# edge 스택: Cloudflare Tunnel과 Traefik
+
+`edge` 스택은 Cloudflare Tunnel 커넥터(`cloudflared`), 클러스터 내부 라우터(Traefik),
+Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
+커넥터가 Cloudflare로 바깥 방향 연결을 만들므로 공유기 포트포워딩·DDNS 없이 외부 요청을 받고,
+매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 네 서비스 모두 포트를 공개하지 않습니다.
+`edge`는 다른 스택에 의존하지 않으므로 가장 먼저 배포합니다.
+
+```text
+사용자 → Cloudflare 엣지(TLS) → cloudflared → Traefik → 서비스
+                                  (edge_public)   │
+                                                  ├─ edge_public: platform_gateway, grafana, portainer, bitwarden, flame, pgadmin
+                                                  └─ edge_socket(내부 전용): socket-proxy → 매니저 Docker 소켓
+```
+
+| 네트워크 | 연결 대상 | 용도 |
+| --- | --- | --- |
+| `edge_public` | cloudflared, Traefik, Portainer 서버, `edge` 뒤에 배포하는 공개 서비스 | 공개 서비스용. `edge` 스택이 이름을 고정해 생성 |
+| `edge_socket` | Traefik, socket-proxy | 외부 연결이 없는 내부 전용 overlay |
+
+- cloudflared는 `edge_public`에만 연결합니다. 데이터베이스 등 공개하지 않는 서비스에는 닿지 않습니다.
+- Traefik은 Docker 소켓을 직접 마운트하지 않습니다. 소켓의 `:ro` 마운트는 API 쓰기 호출을 막지 못하므로,
+  socket-proxy가 `GET`·`HEAD`만 통과시키고 Traefik swarm provider가 쓰는 버전·서비스·태스크·네트워크·노드
+  조회만 허용합니다.
+- 공개 서비스는 `edge_public`에 연결합니다. Portainer는 서버만 `edge_public`에 연결하고,
+  각 노드의 Docker를 제어하는 agent는 `portainer_default`에만 둡니다.
+- `platform`의 gateway와 `grafana`는 내부 통신용 `platform_default`를 유지하고 `edge_public`을 추가로 연결합니다.
+  gateway는 HOSTNAME이 IPv4 두 개로 풀리므로 Config Server와 같은 대역의 주소를 골라 Hazelcast에
+  사용하고 그 주소에만 바인딩합니다(platform 저장소 `docs/network-address-selection.md`).
+- Traefik은 `edge_public`과 `edge_socket`에만 연결합니다. DB 등 `platform_default`의 내부 서비스에는 닿지 않고,
+  `edge`는 다른 스택의 네트워크에 의존하지 않습니다.
+
+## 처음 설정
+
+1. Cloudflare 대시보드 Networking → Tunnels에서 원격 관리 터널을 만들고, 설치 명령의 `--token` 뒤
+   문자열을 `CLOUDFLARE_TUNNEL_TOKEN`에 넣습니다. 이미 사용 중인 터널의 토큰을 재사용해도 됩니다.
+2. 다른 스택보다 먼저 `edge` 스택을 배포하고,
+   터널 화면에서 커넥터가 매니저 수만큼 연결됐는지 확인합니다.
+3. 터널 route는 `*.nowstart.org` → `HTTP` / `edge_traefik:80` 하나만 둡니다.
+   호스트별 개별 route는 두지 않고 Traefik 라벨로 관리합니다.
+
+와일드카드 DNS는 다음을 확인합니다.
+
+- 명시적 DNS 레코드는 와일드카드보다 우선합니다. Traefik으로 공개할 이름에 DDNS 주소를 가리키는
+  A·CNAME 레코드가 있으면 지우거나 터널 대상 CNAME으로 바꿉니다.
+- `mail`, `sso`, DSM·Photos 등 Synology 앱처럼 터널 Traefik으로 보내지 않을 이름은 명시적 레코드로 남깁니다.
+- 와일드카드 레코드(`*`)는 대시보드가 자동으로 바꾸지 않을 수 있으므로 터널 대상으로 직접 수정합니다.
+- 라벨이 없는 이름으로 들어온 요청은 Traefik이 `404`로 응답합니다.
+
+## 공개 중인 서비스
+
+| 호스트 | 서비스 | Traefik 연결 네트워크 | 컨테이너 포트 |
+| --- | --- | --- | --- |
+| `spring.nowstart.org` | `platform_gateway` | `edge_public` | `8000` |
+| `grafana.nowstart.org` | `grafana_grafana` | `edge_public` | `3000` |
+| `portainer.nowstart.org` | `portainer_portainer` | `edge_public` | `9000`(HTTP) |
+| `bitwarden.nowstart.org` | `bitwarden_bitwarden` | `edge_public` | `80` |
+| `flame.nowstart.org` | `flame_flame` | `edge_public` | `5005` |
+| `pgadmin.nowstart.org` | `postgres_pgadmin` | `edge_public` | `80` |
+| `traefik.nowstart.org` | Traefik 관리 화면(`api@internal`) | 해당 없음 | 해당 없음 |
+
+## Traefik 관리 화면 SSO
+
+Traefik 관리 화면과 API는 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
+`administrators` 그룹만 접근할 수 있습니다. 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
+인증 서비스 장애 시 대시보드 접근은 차단되며, 다른 서비스에는 이 미들웨어를 적용하지 않습니다.
+
+Synology SSO에 등록한 OIDC 앱의 콜백 URL은 `https://traefik.nowstart.org/oauth2/callback`입니다.
+`openid email groups` 범위를 사용하고, issuer·인증·토큰 주소는 모두 HTTPS입니다.
+Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검사는 생략하지만,
+토큰 서명·issuer·nonce 검증과 `administrators` 그룹 검사는 유지합니다.
+
+배포 전에 Portainer의 edge 환경 변수에 다음 값을 설정합니다.
+
+- `OAUTH2_PROXY_CLIENT_ID`: 등록한 Synology OIDC 앱의 Client ID
+- `OAUTH2_PROXY_CLIENT_SECRET`: 등록한 Synology OIDC 앱의 Client Secret
+- `OAUTH2_PROXY_COOKIE_SECRET`: `openssl rand -base64 32 | tr '+/' '-_'`로 만든 쿠키 암호화 키. 모든 복제본에 같은 값을 사용합니다.
+
+쿠키는 HTTPS 전용·HttpOnly이며, `traefik.nowstart.org`에만 적용되고 1시간 후 만료됩니다.
+쿠키 키 교체 시 기존 세션도 무효화됩니다.
+
+배포 후 로그아웃 상태에서 `/dashboard/`와 `/api/overview`가 HTTPS SSO로 이동하는지,
+관리자 로그인은 성공하고 비관리자는 거부되는지 확인합니다.
+
+## 새 서비스 공개하기
+
+새로 공개할 서비스는 `edge_public`에 연결하고 `deploy.labels`에 라벨 두 개를 답니다.
+컨테이너 `labels`가 아닙니다. 라벨을 단 서비스는 곧바로 인터넷에 공개됩니다.
+
+| 라벨 | 의미 |
+| --- | --- |
+| `traefik.enable=true` | 공개 대상으로 지정합니다. 이 라벨이 없는 서비스는 공개하지 않습니다. |
+| `traefik.http.services.<스택 이름>.loadbalancer.server.port=<컨테이너 포트>` | 요청을 보낼 컨테이너 포트입니다. Swarm에서는 생략할 수 없습니다. |
+
+- 호스트 이름은 Traefik 기본 규칙에 따라 `<스택 이름>.nowstart.org`가 되고, 진입점은 `web`을 씁니다.
+  스택 이름은 Portainer 스택 이름이자 디렉터리 이름입니다.
+- 다른 호스트 이름이 필요하거나 한 스택에서 서비스 두 개 이상을 공개하면 router rule 라벨을 추가합니다.
+  예: ``traefik.http.routers.platform-gateway.rule=Host(`spring.nowstart.org`)``
+- 서비스 이름(`<스택 이름>` 자리)은 모든 스택에서 겹치지 않아야 합니다. 같은 이름을 쓰면 서로 다른 서비스가
+  하나의 부하 분산 대상으로 합쳐집니다.
+- Traefik은 `edge_public`에만 연결하므로 공개할 서비스는 반드시 `edge_public`에 연결합니다.
+  다른 네트워크를 가리키는 `traefik.swarm.network` 라벨은 쓰지 않습니다.
+- `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
+  `bitwarden`은 `postgres_haproxy`에 접속하려고 `platform_default`도 연결합니다.
+- 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
+  DB 등 공개하지 않는 서비스는 `edge_public`에 연결하지 않습니다.
+
+서비스가 하나뿐인 스택(스택 이름 `app` → `app.nowstart.org`):
+
+```yaml
+services:
+  app:
+    deploy:
+      labels:
+        - traefik.enable=true
+        - traefik.http.services.app.loadbalancer.server.port=8080
+
+networks:
+  default:
+    external: true
+    name: edge_public
+```
+
+내부 서비스가 함께 있는 스택:
+
+```yaml
+services:
+  app:
+    networks:
+      - default
+      - edge
+    deploy:
+      labels:
+        - traefik.enable=true
+        - traefik.http.services.app.loadbalancer.server.port=8080
+  db:
+    image: postgres:18
+
+networks:
+  default:
+    driver: overlay
+    driver_opts:
+      com.docker.network.driver.mtu: "1200"
+  edge:
+    external: true
+    name: edge_public
+```
+
+`loadbalancer.server.port`는 컨테이너 내부 포트이며 생략할 수 없습니다. Traefik의 Swarm provider는
+컨테이너 포트를 알아내지 못하므로 이 라벨이 없는 서비스는 건너뜁니다. 같은 이유로 `edge_public`에 연결만 하고
+라벨 없이 자동 공개하는 방식은 쓰지 않으며, `traefik.enable=true`로 공개 대상을 명시합니다.
+
+Traefik이 overlay로 직접 연결하므로 서비스에 `ports`가 필요 없으며, 호스트 포트를 공개하는 서비스는 없습니다.
+`deploy.labels`만 바꾸면 태스크는 재시작되지 않지만, 네트워크나 공개 포트를 바꾸면 태스크가 다시 생성됩니다.
+
+## 참고 사항
+
+- 방문자 쪽 TLS는 Cloudflare Universal SSL이 처리하며 한 단계 서브도메인(`*.nowstart.org`)까지만 적용됩니다.
+- Traefik은 `10.0.0.0/8`에서 온 `X-Forwarded-*`를 신뢰하므로 앱에 `X-Forwarded-Proto: https`가 전달됩니다.
+  실제 클라이언트 IP는 `CF-Connecting-IP` 헤더로 받습니다.
+- Traefik은 `web` 진입점에서 다른 헤더 이름의 별칭(`X_Forwarded_For` 등)으로 온 헤더를 지워 위조를 막습니다.
+- Cloudflare 무료 플랜은 요청 본문을 100MB로 제한합니다.
+- Portainer·pgAdmin 같은 관리 화면은 SSO나 Cloudflare Access 같은 인증을 앞에 두고 공개합니다.
+- Traefik과 socket-proxy는 상태 검사를 사용하며 healthy 태스크만 요청을 받습니다.
+  cloudflared는 이미지에 셸과 검사 도구가 없어 상태 검사를 두지 않으며, oauth2-proxy도 상태 검사 없이 실행합니다.

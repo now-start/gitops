@@ -104,7 +104,6 @@ networks:
 
 # 노드마다 따로 생기는 로컬 볼륨. 다른 노드로 옮겨 가면 텔레메트리는 그 노드에서 새로 쌓인다.
 # 화면에서 설치한 플러그인도 노드를 따라가지 않으므로 GF_PLUGINS_PREINSTALL에 적는다.
-# 예전 grafana_data는 노드에 NFS 옵션으로 이미 만들어져 있어 같은 이름을 쓰면 NFS를 계속 마운트하므로 이름을 바꾼다.
 volumes:
   telemetry_data:
     driver: local
