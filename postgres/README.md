@@ -25,9 +25,9 @@ HAProxy 말고는 멤버에 닿지 못하게 합니다.
 
 | 네트워크 | 만드는 곳 | 붙는 서비스 | 바깥 통신 |
 | --- | --- | --- | --- |
-| `platform_default` | `platform` 스택 | HAProxy. etcd·pg 멤버는 이전 전까지 여기에 있습니다 | 가능 |
+| `platform_default` | `platform` 스택 | HAProxy | 가능 |
 | `postgres_client` | 이 스택 | HAProxy, pgAdmin, Spring이 아닌 DB 손님 | 불가(internal) |
-| `postgres_backend` | 이 스택 | HAProxy, 이전 후의 etcd·pg 멤버 | 불가(internal) |
+| `postgres_backend` | 이 스택 | HAProxy, etcd·pg 멤버 | 불가(internal) |
 | `edge_public` | `edge` 스택 | pgAdmin 웹 화면 | 가능 |
 
 - Spring 앱은 `platform_default`에서 `postgres_haproxy:5432`로 접속하므로 앱을 추가해도 네트워크를 고치지 않습니다.
@@ -35,15 +35,19 @@ HAProxy 말고는 멤버에 닿지 못하게 합니다.
   Portainer는 스택마다 따로 Git을 확인하므로, 이 스택이 망을 만드는 변경과 다른 스택이 그 망을 쓰는 변경은
   커밋을 나눠 이 스택이 먼저 배포되게 합니다.
 
-### etcd·pg 멤버를 `postgres_backend`로 옮기기
+etcd·pg 멤버는 `x-member-defaults`로 `postgres_backend` 하나에만 붙습니다. 멤버 콘솔(`patronictl`, `psql`)은
+그대로 쓸 수 있지만, 다른 망의 일회성 컨테이너에서 멤버로 직접 접속할 수는 없습니다.
 
-멤버 6개는 서로 같은 망에 있어야 닿으므로 한 번에 옮기며, 그동안 DB가 짧게 중단됩니다. 점검 시간에 진행합니다.
+### 멤버의 망을 바꿀 때
+
+멤버 6개는 서로 같은 망에 있어야 닿으므로 함께 바꾸며, 그동안 DB가 짧게 중단됩니다. 점검 시간에 진행합니다.
 Spilo는 컨테이너의 overlay IP를 접속 주소로 쓰므로, 두 망에 동시에 붙여 단계적으로 옮기지 않습니다.
 
 1. WAL-G 백업이 없으므로 `pg-*` 콘솔에서 `pg_dumpall`로 덤프를 받아 노드 밖에 보관합니다.
 2. `patronictl -c /run/postgres.yml list`로 primary가 A 지역 멤버이고 standby가 모두 `streaming`인지 확인합니다.
-3. `etcd-*`, `pg-*` 서비스에 `networks: [backend]`를 추가해 배포합니다.
+3. `x-member-defaults`의 `networks`를 바꿔 배포합니다.
 4. 같은 명령으로 세 멤버가 다시 `streaming`인지 확인하고, 앱과 pgAdmin의 접속을 확인합니다.
+   primary가 `pg-c`로 바뀌었으면 [동작](#동작)의 `switchover`로 A 지역 멤버로 되돌립니다.
 
 ## 동작
 
