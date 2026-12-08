@@ -1,7 +1,7 @@
 # platform 스택: Config, Eureka, Admin, Gateway
 
 `platform` 스택은 Spring Cloud 공통 서비스를 실행하고, 다른 스택이 함께 쓰는 MTU 1200의
-`platform_default` overlay를 만듭니다. `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`은
+`platform_default` overlay를 만듭니다. `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`은
 이 네트워크를 외부 네트워크로 사용하므로 `platform`을 먼저 배포합니다.
 스택 이름은 반드시 `platform`이어야 합니다. 태스크 DNS 이름(`tasks.platform_*`)과 네트워크 이름이 여기서 정해집니다.
 

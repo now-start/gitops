@@ -39,7 +39,7 @@
 | `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
 | `chzzk` | nyang-nyang-bot | `platform_default`, PostgreSQL `nyang_nyang_bot` DB, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
 | `evergreen` | 로또·코인 서비스 | `platform_default`, PostgreSQL `evergreen` DB(coin) | [evergreen](evergreen/README.md) |
-| `bitwarden` | Vaultwarden | `edge_public`, `platform_default`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
+| `bitwarden` | Vaultwarden | `edge_public`, `postgres_client`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
 | `flame` | Flame 대시보드 | `edge_public`, NFS | — |
 | `renovate` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 | [renovate](renovate/README.md) |
 
@@ -97,8 +97,8 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - Portainer 기본 오버레이는 VXLAN 트래픽을 Tailscale에 맞추기 위해 MTU `1200`을 사용합니다.
 - 모든 스택 소유 오버레이 네트워크는 MTU `1200`을 사용합니다. 변경된 스택을 재배포하기 전에 기존 네트워크를 다시 생성하세요.
 - `portainer`, `platform`, `postgres`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
-- `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`, `bitwarden`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
-- `bitwarden`을 배포하기 전에 `postgres` 스택에 `bitwarden` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
+- `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
+- `bitwarden`을 배포하기 전에 `postgres` 스택이 생성한 `postgres_client`와 `bitwarden` DB·롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
 - `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
   Grafana는 매니저에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
   로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `admin`으로 로그인합니다.
