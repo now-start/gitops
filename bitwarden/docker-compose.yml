@@ -65,10 +65,11 @@ services:
       SSO_CLIENT_SECRET: ${BITWARDEN_SSO_CLIENT_SECRET:-}
     volumes:
       - bitwarden_cache:/data
-    # 공개는 edge_public으로 받고, DB는 platform_default의 postgres_haproxy로 접속한다.
+    # 공개와 메일 같은 외부 통신은 edge_public으로, DB는 postgres_client의 postgres_haproxy로 접속한다.
+    # Spring 앱이 있는 platform_default에는 붙지 않는다.
     networks:
       - default
-      - platform
+      - postgres
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "/healthcheck.sh"]
@@ -90,10 +91,10 @@ networks:
   default:
     external: true
     name: edge_public
-  # platform 스택이 만든 공통 overlay. postgres_haproxy 접속에만 쓴다.
-  platform:
+  # postgres 스택이 만든 DB 손님용 internal overlay. postgres_haproxy 접속에만 쓴다.
+  postgres:
     external: true
-    name: platform_default
+    name: postgres_client
 
 # 노드마다 따로 생기는 로컬 볼륨. 아이콘 캐시·임시 파일과 시작할 때 쓰는 rsa_key만 담으므로 사라져도 된다.
 # 이름 있는 볼륨이어야 Vaultwarden의 영구 볼륨 검사를 통과한다.

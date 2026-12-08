@@ -101,7 +101,7 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
 - Traefik은 `edge_public`에만 연결하므로 공개할 서비스는 반드시 `edge_public`에 연결합니다.
   다른 네트워크를 가리키는 `traefik.swarm.network` 라벨은 쓰지 않습니다.
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
-  `bitwarden`은 `postgres_haproxy`에 접속하려고 `platform_default`도 연결합니다.
+  `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다.
 - 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
   DB 등 공개하지 않는 서비스는 `edge_public`에 연결하지 않습니다.
 
