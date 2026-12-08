@@ -1,8 +1,9 @@
 # postgres 스택: PostgreSQL 고가용성 클러스터
 
 Zalando Spilo 이미지(Patroni + PostgreSQL 18), etcd 3개, HAProxy, pgAdmin을 실행합니다.
-스택 이름은 `postgres`입니다. DB는 `platform_default`, pgAdmin 웹 공개는 `edge_public`을 사용하므로
-`platform`과 `edge` 스택을 먼저 배포합니다.
+스택 이름은 `postgres`입니다. 앱 접속은 `platform_default`, pgAdmin 웹 공개는 `edge_public`을 사용하므로
+`platform`과 `edge` 스택을 먼저 배포합니다. DB 손님용 `postgres_client`와 DB 멤버용 `postgres_backend`는
+이 스택이 만듭니다([네트워크](#네트워크)).
 `.env.example`의 필수 값을 Portainer 스택 환경 변수에 넣고 Git 연동 스택을 만들면
 추가 작업 없이 클러스터가 구성됩니다. 필수 값이 비어 있으면 배포가 거부됩니다.
 
@@ -16,6 +17,33 @@ Zalando Spilo 이미지(Patroni + PostgreSQL 18), etcd 3개, HAProxy, pgAdmin을
 
 노드 hostname이 다르면 `POSTGRES_NODE_A`, `POSTGRES_NODE_B`, `POSTGRES_NODE_C`로 지정합니다.
 데이터는 NFS가 아닌 노드 로컬 볼륨에 두며, 노드 간 복제는 Patroni가 담당합니다.
+
+## 네트워크
+
+DB에 닿는 길은 HAProxy 하나로 모읍니다. etcd(`:2379`)와 Patroni REST API(`:8008`)는 인증을 쓰지 않으므로
+HAProxy 말고는 멤버에 닿지 못하게 합니다.
+
+| 네트워크 | 만드는 곳 | 붙는 서비스 | 바깥 통신 |
+| --- | --- | --- | --- |
+| `platform_default` | `platform` 스택 | HAProxy. etcd·pg 멤버는 이전 전까지 여기에 있습니다 | 가능 |
+| `postgres_client` | 이 스택 | HAProxy, pgAdmin, Spring이 아닌 DB 손님 | 불가(internal) |
+| `postgres_backend` | 이 스택 | HAProxy, 이전 후의 etcd·pg 멤버 | 불가(internal) |
+| `edge_public` | `edge` 스택 | pgAdmin 웹 화면 | 가능 |
+
+- Spring 앱은 `platform_default`에서 `postgres_haproxy:5432`로 접속하므로 앱을 추가해도 네트워크를 고치지 않습니다.
+- Eureka에 등록하지 않는 서비스가 DB를 쓰면 `platform_default` 대신 `postgres_client`를 external로 연결합니다.
+  Portainer는 스택마다 따로 Git을 확인하므로, 이 스택이 망을 만드는 변경과 다른 스택이 그 망을 쓰는 변경은
+  커밋을 나눠 이 스택이 먼저 배포되게 합니다.
+
+### etcd·pg 멤버를 `postgres_backend`로 옮기기
+
+멤버 6개는 서로 같은 망에 있어야 닿으므로 한 번에 옮기며, 그동안 DB가 짧게 중단됩니다. 점검 시간에 진행합니다.
+Spilo는 컨테이너의 overlay IP를 접속 주소로 쓰므로, 두 망에 동시에 붙여 단계적으로 옮기지 않습니다.
+
+1. WAL-G 백업이 없으므로 `pg-*` 콘솔에서 `pg_dumpall`로 덤프를 받아 노드 밖에 보관합니다.
+2. `patronictl -c /run/postgres.yml list`로 primary가 A 지역 멤버이고 standby가 모두 `streaming`인지 확인합니다.
+3. `etcd-*`, `pg-*` 서비스에 `networks: [backend]`를 추가해 배포합니다.
+4. 같은 명령으로 세 멤버가 다시 `streaming`인지 확인하고, 앱과 pgAdmin의 접속을 확인합니다.
 
 ## 동작
 
@@ -41,6 +69,7 @@ patronictl -c /run/postgres.yml switchover --candidate pg-b --force
 ## 애플리케이션 접속
 
 애플리케이션은 `platform_default`에서 `postgres_haproxy:5432`로 접속합니다.
+Spring이 아닌 DB 손님은 `postgres_client`에서 같은 이름으로 접속합니다.
 HAProxy는 매니저마다 하나씩 실행하고 Swarm VIP로 접근하며, 호스트 포트는 공개하지 않습니다.
 각 멤버의 Patroni `:8008/primary`가 HTTP 200인 경우에만 해당 DB의 5432 포트로 연결합니다.
 Docker DNS를 주기적으로 다시 조회하므로 멤버 재생성으로 IP가 바뀌어도 반영합니다.
