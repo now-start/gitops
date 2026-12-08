@@ -161,6 +161,65 @@ services:
         constraints:
           - node.role == manager
 
+  # Portainer 전용 SSO. Synology OIDC 앱·쿠키 키·쿠키를 Traefik 관리 화면용과 나눠 한쪽 세션으로 다른 쪽에 들어가지 못하게 한다.
+  # 콜백 주소·허용 도메인·쿠키 이름 외의 옵션은 oauth2-proxy와 같게 유지한다.
+  # portainer 스택의 router가 이 서비스가 정의한 portainer-auth 미들웨어를 참조한다.
+  oauth2-proxy-portainer:
+    <<: *service-defaults
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    command:
+      - --http-address=0.0.0.0:4180
+      - --provider=oidc
+      - --provider-display-name=Synology SSO
+      - --oidc-issuer-url=https://sso.nowstart.org/webman/sso
+      - --scope=openid email groups
+      - --oidc-groups-claim=groups
+      - --allowed-group=administrators
+      - --email-domain=*
+      # Synology는 email_verified claim을 제공하지 않는다. 권한은 서명 검증된 groups로 제한한다.
+      - --insecure-oidc-allow-unverified-email=true
+      - --insecure-oidc-skip-nonce=false
+      - --code-challenge-method=S256
+      - --redirect-url=https://portainer.nowstart.org/oauth2/callback
+      - --whitelist-domain=portainer.nowstart.org
+      - --reverse-proxy=true
+      - --trusted-proxy-ip=10.0.0.0/8
+      - --upstream=static://202
+      - --skip-provider-button=true
+      - --cookie-name=__Host-portainer_sso
+      - --cookie-secure=true
+      - --cookie-httponly=true
+      - --cookie-samesite=lax
+      - --cookie-expire=1h
+      - --request-logging=false
+    environment:
+      TZ: Asia/Seoul
+      OAUTH2_PROXY_CLIENT_ID: ${PORTAINER_SSO_CLIENT_ID:?PORTAINER_SSO_CLIENT_ID is required}
+      OAUTH2_PROXY_CLIENT_SECRET: ${PORTAINER_SSO_CLIENT_SECRET:?PORTAINER_SSO_CLIENT_SECRET is required}
+      OAUTH2_PROXY_COOKIE_SECRET: ${PORTAINER_SSO_COOKIE_SECRET:?PORTAINER_SSO_COOKIE_SECRET is required}
+    networks:
+      - default
+    deploy:
+      <<: *deploy-defaults
+      mode: global
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.portainer-sso.rule=Host(`portainer.nowstart.org`) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.portainer-sso.priority=100
+        - traefik.http.routers.portainer-sso.service=portainer-sso
+        - traefik.http.services.portainer-sso.loadbalancer.server.port=4180
+        - traefik.http.middlewares.portainer-auth.forwardauth.address=http://oauth2-proxy-portainer:4180/
+        - traefik.http.middlewares.portainer-auth.forwardauth.trustForwardHeader=true
+        - traefik.http.middlewares.portainer-auth.forwardauth.addAuthCookiesToResponse=__Host-portainer_sso
+      resources:
+        limits:
+          memory: 0.25G
+        reservations:
+          memory: 0.1G
+      placement:
+        constraints:
+          - node.role == manager
+
   # Traefik 전용 Docker API 프록시. GET·HEAD만 허용하고(POST=0 기본값),
   # Traefik swarm provider가 쓰는 버전·서비스·태스크·네트워크·노드 조회만 연다.
   # Swarm API는 매니저에만 있으므로 매니저에서 실행하며, 내부 전용 socket 네트워크에만 연결한다.

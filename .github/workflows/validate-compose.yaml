@@ -39,6 +39,9 @@ jobs:
       OAUTH2_PROXY_CLIENT_ID: test
       OAUTH2_PROXY_CLIENT_SECRET: test
       OAUTH2_PROXY_COOKIE_SECRET: test
+      PORTAINER_SSO_CLIENT_ID: test
+      PORTAINER_SSO_CLIENT_SECRET: test
+      PORTAINER_SSO_COOKIE_SECRET: test
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

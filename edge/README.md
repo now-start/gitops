@@ -1,9 +1,10 @@
 # edge 스택: Cloudflare Tunnel과 Traefik
 
 `edge` 스택은 Cloudflare Tunnel 커넥터(`cloudflared`), 클러스터 내부 라우터(Traefik),
-Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
+Traefik 관리 화면과 Portainer용 SSO 인증(`oauth2-proxy`, `oauth2-proxy-portainer`),
+Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
 커넥터가 Cloudflare로 바깥 방향 연결을 만들므로 공유기 포트포워딩·DDNS 없이 외부 요청을 받고,
-매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 네 서비스 모두 포트를 공개하지 않습니다.
+매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 모든 서비스가 포트를 공개하지 않습니다.
 `edge`는 다른 스택에 의존하지 않으므로 가장 먼저 배포합니다.
 
 ```text
@@ -59,28 +60,44 @@ Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API �
 | `pgadmin.nowstart.org` | `postgres_pgadmin` | `edge_public` | `80` |
 | `traefik.nowstart.org` | Traefik 관리 화면(`api@internal`) | 해당 없음 | 해당 없음 |
 
-## Traefik 관리 화면 SSO
+`portainer.nowstart.org`와 `traefik.nowstart.org`는 [관리 화면 SSO](#관리-화면-sso)를 거칩니다.
 
-Traefik 관리 화면과 API는 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
-`administrators` 그룹만 접근할 수 있습니다. 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
-인증 서비스 장애 시 대시보드 접근은 차단되며, 다른 서비스에는 이 미들웨어를 적용하지 않습니다.
+## 관리 화면 SSO
 
-Synology SSO에 등록한 OIDC 앱의 콜백 URL은 `https://traefik.nowstart.org/oauth2/callback`입니다.
+Traefik 관리 화면과 Portainer는 ForwardAuth로 Synology SSO 인증을 거치며, `administrators` 그룹만 접근할 수 있습니다.
+호스트마다 인증 프록시 인스턴스, Synology OIDC 앱, 쿠키 암호화 키를 따로 둡니다.
+그래서 한쪽 세션 쿠키로 다른 쪽에 들어갈 수 없고, 한쪽 OIDC 앱을 폐기해도 다른 쪽은 그대로입니다.
+
+| 호스트 | 인증 프록시 | 미들웨어 | 콜백 URL | 쿠키 |
+| --- | --- | --- | --- | --- |
+| `traefik.nowstart.org` | `oauth2-proxy` | `traefik-dashboard-auth` | `https://traefik.nowstart.org/oauth2/callback` | `__Host-traefik_sso` |
+| `portainer.nowstart.org` | `oauth2-proxy-portainer` | `portainer-auth` | `https://portainer.nowstart.org/oauth2/callback` | `__Host-portainer_sso` |
+
+- 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
+- 인증 프록시가 멈추면 해당 관리 화면 접근이 차단됩니다. 두 호스트 외의 서비스에는 이 미들웨어를 적용하지 않습니다.
+- 두 인스턴스는 콜백 주소·허용 도메인·쿠키 이름만 다릅니다. 나머지 옵션을 바꿀 때는 두 인스턴스를 함께 바꿉니다.
+- Portainer는 이 단계를 통과한 뒤 Portainer 자체 로그인(Portainer에 설정한 Synology OAuth나 내부 계정)을 한 번 더 거칩니다.
+  Portainer 쪽 적용 순서와 제약은 [portainer 안내](../portainer/README.md#sso)를 봅니다.
+
+Synology SSO Server에 OIDC 앱을 호스트마다 하나씩 등록하고, 앱마다 위 표의 콜백 URL 하나만 넣습니다.
 `openid email groups` 범위를 사용하고, issuer·인증·토큰 주소는 모두 HTTPS입니다.
 Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검사는 생략하지만,
 토큰 서명·issuer·nonce 검증과 `administrators` 그룹 검사는 유지합니다.
 
-배포 전에 Portainer의 edge 환경 변수에 다음 값을 설정합니다.
+배포 전에 Portainer의 edge 환경 변수에 다음 값을 설정합니다. 값이 하나라도 없으면 `edge` 배포가 실패합니다.
 
-- `OAUTH2_PROXY_CLIENT_ID`: 등록한 Synology OIDC 앱의 Client ID
-- `OAUTH2_PROXY_CLIENT_SECRET`: 등록한 Synology OIDC 앱의 Client Secret
-- `OAUTH2_PROXY_COOKIE_SECRET`: `openssl rand -base64 32 | tr '+/' '-_'`로 만든 쿠키 암호화 키. 모든 복제본에 같은 값을 사용합니다.
+| Traefik 관리 화면 | Portainer | 값 |
+| --- | --- | --- |
+| `OAUTH2_PROXY_CLIENT_ID` | `PORTAINER_SSO_CLIENT_ID` | 해당 호스트용 Synology OIDC 앱의 Client ID |
+| `OAUTH2_PROXY_CLIENT_SECRET` | `PORTAINER_SSO_CLIENT_SECRET` | 해당 호스트용 Synology OIDC 앱의 Client Secret |
+| `OAUTH2_PROXY_COOKIE_SECRET` | `PORTAINER_SSO_COOKIE_SECRET` | `openssl rand -base64 32 \| tr '+/' '-_'`로 만든 쿠키 암호화 키. 두 인스턴스가 서로 다른 값을 씁니다 |
 
-쿠키는 HTTPS 전용·HttpOnly이며, `traefik.nowstart.org`에만 적용되고 1시간 후 만료됩니다.
+쿠키는 HTTPS 전용·HttpOnly이며, 발급한 호스트에만 적용되고 1시간 후 만료됩니다.
+같은 인스턴스의 복제본은 모두 같은 쿠키 키를 쓰므로 어느 매니저로 요청이 가도 세션이 유지됩니다.
 쿠키 키 교체 시 기존 세션도 무효화됩니다.
 
 배포 후 로그아웃 상태에서 `/dashboard/`와 `/api/overview`가 HTTPS SSO로 이동하는지,
-관리자 로그인은 성공하고 비관리자는 거부되는지 확인합니다.
+관리자 로그인은 성공하고 비관리자는 거부되는지 확인합니다. Portainer 확인 항목은 [portainer 안내](../portainer/README.md#sso)에 있습니다.
 
 ## 새 서비스 공개하기
 
@@ -162,4 +179,4 @@ Traefik이 overlay로 직접 연결하므로 서비스에 `ports`가 필요 없�
 - Cloudflare 무료 플랜은 요청 본문을 100MB로 제한합니다.
 - Portainer·pgAdmin 같은 관리 화면은 SSO나 Cloudflare Access 같은 인증을 앞에 두고 공개합니다.
 - Traefik과 socket-proxy는 상태 검사를 사용하며 healthy 태스크만 요청을 받습니다.
-  cloudflared는 이미지에 셸과 검사 도구가 없어 상태 검사를 두지 않으며, oauth2-proxy도 상태 검사 없이 실행합니다.
+  cloudflared는 이미지에 셸과 검사 도구가 없어 상태 검사를 두지 않으며, 두 oauth2-proxy도 상태 검사 없이 실행합니다.

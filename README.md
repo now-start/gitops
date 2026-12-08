@@ -32,7 +32,7 @@
 | 스택 | 용도 | 의존성 | 안내 |
 | --- | --- | --- | --- |
 | `edge` | Cloudflare Tunnel 커넥터, Traefik 내부 라우터, 조회 전용 Docker API 프록시 | Cloudflare 원격 관리 터널, 매니저 Docker 소켓. `edge_public` 생성 | [edge](edge/README.md) |
-| `portainer` | Portainer CE 기반 Swarm 관리(수동 관리) | `edge_public`, Synology Docker 볼륨 경로, NFS | [portainer](portainer/README.md) |
+| `portainer` | Portainer CE 기반 Swarm 관리(수동 관리) | `edge_public`, `edge`의 SSO 미들웨어 `portainer-auth`, Synology Docker 볼륨 경로, NFS | [portainer](portainer/README.md) |
 | `platform` | Config, Eureka, Admin, Gateway | `edge_public`. 공통 overlay `platform_default` 생성 | [platform](platform/README.md) |
 | `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
@@ -82,7 +82,7 @@ Portainer가 없는 새 클러스터에서는 `edge`, `portainer`를 매니저�
 | `flame` | `FLAME_PASSWORD` |
 | `renovate` | `RENOVATE_TOKEN` |
 | `postgres` | `POSTGRES_SUPERUSER_PASSWORD`, `POSTGRES_STANDBY_PASSWORD`, `POSTGRES_ADMIN_PASSWORD`, `PGADMIN_EMAIL`, `PGADMIN_PASSWORD`, `PGADMIN_SSO_CLIENT_ID`, `PGADMIN_SSO_CLIENT_SECRET` |
-| `edge` | `CLOUDFLARE_TUNNEL_TOKEN`, `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET`, `OAUTH2_PROXY_COOKIE_SECRET` |
+| `edge` | `CLOUDFLARE_TUNNEL_TOKEN`, `OAUTH2_PROXY_CLIENT_ID`, `OAUTH2_PROXY_CLIENT_SECRET`, `OAUTH2_PROXY_COOKIE_SECRET`, `PORTAINER_SSO_CLIENT_ID`, `PORTAINER_SSO_CLIENT_SECRET`, `PORTAINER_SSO_COOKIE_SECRET` |
 
 `.env.example` 템플릿에는 시크릿 변수 이름만 기록합니다.
 실제 `.env` 파일에는 시크릿만 담고 Git 추적에서 제외하며, 값은 Portainer에서 관리합니다.
