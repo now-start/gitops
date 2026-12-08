@@ -34,7 +34,7 @@
 | `edge` | Cloudflare Tunnel 커넥터, Traefik 내부 라우터, 조회 전용 Docker API 프록시 | Cloudflare 원격 관리 터널, 매니저 Docker 소켓. `edge_public` 생성 | [edge](edge/README.md) |
 | `portainer` | Portainer CE 기반 Swarm 관리(수동 관리) | `edge_public`, Synology Docker 볼륨 경로, NFS | [portainer](portainer/README.md) |
 | `platform` | Config, Eureka, Admin, Gateway | `edge_public`. 공통 overlay `platform_default` 생성 | [platform](platform/README.md) |
-| `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크 | [postgres](postgres/README.md) |
+| `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크. DB 전용 망 `postgres_client`·`postgres_backend` 생성 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
 | `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
 | `chzzk` | nyang-nyang-bot | `platform_default`, PostgreSQL `nyang_nyang_bot` DB, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |

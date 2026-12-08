@@ -249,6 +249,11 @@ services:
         exec haproxy -W -db -f /tmp/haproxy.cfg
     environment:
       TZ: Asia/Seoul
+    # DB로 들어가는 유일한 문. 앱(platform_default), 외부 손님(client), DB 멤버(backend)에 모두 붙는다.
+    networks:
+      - default
+      - client
+      - backend
     healthcheck:
       # 프록시 자체만 검사한다. primary 선출 대기로 모든 프록시가 재시작되는 것을 피한다.
       test: ["CMD-SHELL", "nc -z 127.0.0.1 5432"]
@@ -317,8 +322,10 @@ services:
         'OAUTH2_USERNAME_CLAIM': 'sub',
         'OAUTH2_CHALLENGE_METHOD': 'S256',
         'OAUTH2_RESPONSE_TYPE': 'code'}]
+    # 앱이 있는 platform_default에는 붙지 않는다. DB는 client에서 haproxy로만 접속하고,
+    # SSO 메타데이터 조회 같은 외부 통신은 edge로 나간다.
     networks:
-      - default
+      - client
       - edge
     deploy:
       <<: *deploy-defaults
@@ -338,7 +345,7 @@ services:
           - node.role == manager
 
 # 앱이 네트워크를 추가하지 않고 postgres_haproxy 이름으로 접속하도록
-# platform 스택이 만든 공통 overlay에 붙는다.
+# platform 스택이 만든 공통 overlay에 붙는다. networks를 적지 않은 etcd·pg 멤버도 아직 여기에 있다.
 networks:
   default:
     external: true
@@ -347,6 +354,22 @@ networks:
   edge:
     external: true
     name: edge_public
+  # Spring 앱이 아닌 DB 손님(bitwarden, pgAdmin)이 haproxy만 만나는 방.
+  # 다른 스택이 external로 쓰므로 이름을 고정한다. internal이라 이 망으로는 밖에 나가지 못한다.
+  client:
+    name: postgres_client
+    driver: overlay
+    internal: true
+    driver_opts:
+      com.docker.network.driver.mtu: "1200"
+  # etcd·pg 멤버와 haproxy만 두는 방. 인증 없는 etcd(:2379)와 Patroni REST(:8008)를 앱에서 떼어 놓는다.
+  # 멤버 이전은 점검 시간에 따로 한다(README의 네트워크 절).
+  backend:
+    name: postgres_backend
+    driver: overlay
+    internal: true
+    driver_opts:
+      com.docker.network.driver.mtu: "1200"
 
 # 데이터는 NFS가 아닌 노드 로컬 볼륨에 둔다. 복제는 Patroni가 담당한다.
 volumes:
