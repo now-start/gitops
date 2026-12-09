@@ -22,7 +22,7 @@ services:
   agent:
     <<: *service-defaults
     # 노드마다 Docker API 버전이 달라 진입점은 API 1.43 매니저에 둔다.
-    image: portainer/agent:2.45.4
+    image: portainer/agent:2.45.5
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /volume1/@docker/volumes:/var/lib/docker/volumes
@@ -41,7 +41,7 @@ services:
   agent-worker:
     <<: *service-defaults
     # 포트를 공개하지 않는다. ingress가 Serf 광고 IP를 잘못 고를 수 있다.
-    image: portainer/agent:2.45.4
+    image: portainer/agent:2.45.5
     environment:
       AGENT_CLUSTER_ADDR: tasks.agent
     volumes:
