@@ -288,7 +288,7 @@ services:
   # 공유 그룹은 사용자 기본 그룹(Servers)과 따로 표시되므로 구분되는 이름을 쓴다.
   pgadmin:
     <<: *service-defaults
-    image: dpage/pgadmin4:9.19.0
+    image: dpage/pgadmin4:9.20.0
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
