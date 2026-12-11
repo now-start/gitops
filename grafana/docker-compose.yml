@@ -27,7 +27,7 @@ x-service-defaults: &service-defaults
 services:
   grafana:
     <<: *service-defaults
-    image: grafana/otel-lgtm:0.42.0
+    image: grafana/otel-lgtm:0.43.0
     environment:
       TZ: Asia/Seoul
       ENABLE_LOGS_GRAFANA: "true"
