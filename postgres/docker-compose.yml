@@ -214,7 +214,7 @@ services:
   # 검사 연결이 끊겨 Patroni 로그에 ConnectionResetError가 쌓이지 않는다.
   haproxy:
     <<: *service-defaults
-    image: haproxy:3.5.0-alpine
+    image: haproxy:3.5.1-alpine
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
