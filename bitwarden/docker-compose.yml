@@ -27,7 +27,7 @@ x-service-defaults: &service-defaults
 services:
   bitwarden:
     <<: *service-defaults
-    image: vaultwarden/server:1.37.5
+    image: vaultwarden/server:1.38.0
     # 로그인 토큰 서명 키를 Portainer 변수에서 받아 시작할 때마다 쓴다. 어느 노드에서 떠도 같은 키라
     # 세션이 유지되고 NFS가 필요 없다. 키를 쓴 뒤 변수를 지워 Vaultwarden 프로세스에는 넘기지 않는다.
     entrypoint: ["/bin/sh", "-ec"]
