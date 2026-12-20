@@ -12,7 +12,9 @@ Traefik이 웹, API, WebSocket 요청에 기존 대시보드의 ForwardAuth를 �
 2. edge 스택을 먼저 갱신한다. Cloudflare Tunnel에서 scrcpy-web.nowstart.org가
    Traefik으로 연결되는지 확인하고 HTTPS로만 접근한다.
 3. Portainer에서 스택 이름 scrcpy-web, 경로 scrcpy-web/docker-compose.yml을 지정한다.
-   SCRCPY_NODE에는 태블릿에 접근 가능한 Linux x86_64 노드의 Swarm 호스트명을 넣는다.
+   배포 전 Swarm 매니저에서 태블릿에 접근 가능한 Linux x86_64 노드 한 대에만
+   `docker node update --label-add scrcpy-web=true <노드명>`을 실행한다.
+   라벨이 없으면 태스크는 Pending 상태로 남는다. 별도 환경 변수는 필요 없다.
    최초 실행 시 ADB 다운로드를 위해 인터넷 연결이 필요하다.
 4. https://scrcpy-web.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
    Synology administrators 그룹만 접근할 수 있는지 확인한다.

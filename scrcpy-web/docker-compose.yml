@@ -18,7 +18,7 @@ services:
         constraints:
           - node.platform.os == linux
           - node.platform.arch == x86_64
-          - node.hostname == ${SCRCPY_NODE:?SCRCPY_NODE is required}
+          - node.labels.scrcpy-web == true
       update_config:
         order: stop-first
         failure_action: rollback
