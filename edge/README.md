@@ -66,7 +66,14 @@ Traefik 관리 화면과 scrcpy-web용 SSO 인증(`oauth2-proxy`), Traefik 전�
 
 Traefik 관리 화면과 API, scrcpy-web은 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
 `administrators` 그룹만 접근할 수 있습니다. 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
-인증 서비스 장애 시 대시보드 접근은 차단되며, 다른 서비스에는 이 미들웨어를 적용하지 않습니다.
+터널은 기존 `edge_traefik:80`을 유지합니다. `web` 진입점에서 두 호스트의 요청을 다음 순서로 처리합니다.
+
+1. `traefik-sso`(우선순위 100)는 `/oauth2/` 요청을 OAuth2 Proxy로 직접 보내 인증 루프를 방지합니다.
+2. `private-ingress`(우선순위 90)는 나머지 관리 요청의 Host를 유지해 Traefik의 `private` 진입점(8081)으로 전달합니다.
+3. `private`은 모든 연결 라우터에 `private-auth@swarm`을 적용합니다. 인증에 실패하거나
+   OAuth2 Proxy가 응답하지 않으면 백엔드로 전달하지 않습니다. 8081은 호스트에 게시하지 않습니다.
+
+일반 서비스는 기본 진입점 `web`을 사용하며 이 인증을 거치지 않습니다.
 
 Synology SSO의 동일한 OIDC 앱에 두 콜백 URL을 등록합니다.
 OAuth2 Proxy는 전달된 호스트와 /oauth2/callback 경로로 HTTPS 콜백을 구성합니다.
@@ -112,8 +119,8 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
   같은 망의 서비스끼리는 Traefik을 거치지 않고 직접 통신할 수 있으므로 서로 신뢰하는 서비스만 연결합니다.
   태블릿 연결과 의존성 다운로드를 위해 외부로 나가는 통신은 허용합니다.
 - 네트워크 선택만으로 SSO가 적용되지는 않습니다. Synology 관리자 인증을 재사용하려면
-  라우터에 `traefik-dashboard-auth@swarm` 미들웨어를 지정하고, 새 호스트를
-  `traefik-sso` 라우터와 OAuth2 Proxy의 `--whitelist-domain`에 추가합니다.
+  `traefik.http.routers.<이름>.entrypoints=private`을 지정합니다. 새 호스트를 `private-ingress`와
+  `traefik-sso` 라우터의 Host 규칙 및 OAuth2 Proxy의 `--whitelist-domain`에 추가합니다.
   Synology OIDC 앱에도 해당 호스트의 HTTPS `/oauth2/callback` URL을 등록합니다.
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
   `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다.

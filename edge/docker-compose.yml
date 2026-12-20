@@ -52,7 +52,7 @@ services:
   # 클러스터 내부 라우터. 서비스의 deploy.labels를 읽어 Host별로 전달한다.
   # traefik.enable=true와 포트 라벨만 있으면 <스택 이름>.nowstart.org로 공개하고 web 진입점을 쓴다.
   # 다른 호스트 이름이 필요하면 router rule 라벨로 덮어쓴다.
-  # TLS는 Cloudflare 엣지에서 끝나므로 내부는 HTTP(:80)만 받고 포트를 공개하지 않는다.
+  # TLS는 Cloudflare 엣지에서 끝나므로 web(:80)에서 관리 요청을 private(:8081)로 전달하고 포트를 공개하지 않는다.
   # Swarm API는 socket-proxy를 거쳐 조회만 한다. Docker 소켓을 직접 마운트하지 않는다.
   # 기본망은 edge_public이고 관리 서비스는 edge_private로 분리한다. DB 등 platform_default의 내부 서비스에는 닿지 않으며,
   # edge는 다른 스택의 네트워크에 의존하지 않는다.
@@ -71,6 +71,10 @@ services:
       - --entrypoints.web.asDefault=true
       - --entrypoints.web.forwardedHeaders.trustedIPs=10.0.0.0/8
       - --entrypoints.web.http.aliasHeadersStrategy=delete
+      - --entrypoints.private.address=:8081
+      - --entrypoints.private.forwardedHeaders.trustedIPs=10.0.0.0/8
+      - --entrypoints.private.http.aliasHeadersStrategy=delete
+      - --entrypoints.private.http.middlewares=private-auth@swarm
       - --api.dashboard=true
       - --ping=true
       - --log.level=INFO
@@ -88,16 +92,20 @@ services:
       <<: *deploy-defaults
       mode: global
       # 관리 화면과 API 모두 Synology SSO의 administrators 그룹만 허용한다.
-      # Swarm은 포트를 자동으로 찾지 못해 서비스 포트 라벨이 필요하므로 사용하지 않는 값(9999)을 둔다.
+      # 터널의 web 진입점을 유지하고 /oauth2/만 우선순위가 높은 SSO 라우터가 처리한다.
       labels:
         - traefik.enable=true
         - traefik.http.routers.traefik-dashboard.rule=Host(`traefik.nowstart.org`)
         - traefik.http.routers.traefik-dashboard.service=api@internal
-        - traefik.http.routers.traefik-dashboard.middlewares=traefik-dashboard-auth
-        - traefik.http.middlewares.traefik-dashboard-auth.forwardauth.address=http://oauth2-proxy:4180/
-        - traefik.http.middlewares.traefik-dashboard-auth.forwardauth.trustForwardHeader=true
-        - traefik.http.middlewares.traefik-dashboard-auth.forwardauth.addAuthCookiesToResponse=__Host-traefik_sso
-        - traefik.http.services.traefik-dashboard.loadbalancer.server.port=9999
+        - traefik.http.routers.traefik-dashboard.entrypoints=private
+        - traefik.http.routers.private-ingress.entrypoints=web
+        - traefik.http.routers.private-ingress.rule=Host(`traefik.nowstart.org`) || Host(`scrcpy-web.nowstart.org`)
+        - traefik.http.routers.private-ingress.priority=90
+        - traefik.http.routers.private-ingress.service=private-ingress
+        - traefik.http.middlewares.private-auth.forwardauth.address=http://oauth2-proxy:4180/
+        - traefik.http.middlewares.private-auth.forwardauth.trustForwardHeader=true
+        - traefik.http.middlewares.private-auth.forwardauth.addAuthCookiesToResponse=__Host-traefik_sso
+        - traefik.http.services.private-ingress.loadbalancer.server.port=8081
       resources:
         limits:
           memory: 0.25G
@@ -151,6 +159,7 @@ services:
       labels:
         - traefik.enable=true
         - traefik.http.routers.traefik-sso.rule=(Host(`traefik.nowstart.org`) || Host(`scrcpy-web.nowstart.org`)) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.traefik-sso.entrypoints=web
         - traefik.http.routers.traefik-sso.priority=100
         - traefik.http.routers.traefik-sso.service=traefik-sso
         - traefik.http.services.traefik-sso.loadbalancer.server.port=4180

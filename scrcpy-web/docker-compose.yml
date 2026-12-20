@@ -29,7 +29,7 @@ services:
         - traefik.enable=true
         - traefik.swarm.network=edge_private
         - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
-        - traefik.http.routers.scrcpy-web.middlewares=traefik-dashboard-auth@swarm
+        - traefik.http.routers.scrcpy-web.entrypoints=private
         - traefik.http.services.scrcpy-web.loadbalancer.server.port=8000
 
 networks:
