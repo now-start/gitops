@@ -71,7 +71,7 @@
 <text x="1176" y="834" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Renovate  →  GitHub</text>
 <text x="42" y="916" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="24" fill="#112d46" font-weight="700">기기 연결과 영구 저장소</text>
 <rect x="40" y="939" width="460" height="145" rx="14" fill="#dcf6ef" stroke="#cfdae5"/>
-<text x="62" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">scrcpy-web  /  매니저 1대</text>
+<text x="62" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">scrcpy-web  /  NOW_START</text>
 <text x="62" y="1005" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Linux x86_64  ·  무선 ADB → 태블릿</text>
 <text x="62" y="1033" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">키는 NAS에 저장하고 SQLite는</text>
 <text x="62" y="1061" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">실행 노드의 로컬 볼륨에 저장</text>
