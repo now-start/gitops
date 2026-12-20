@@ -54,7 +54,7 @@ services:
   # 다른 호스트 이름이 필요하면 router rule 라벨로 덮어쓴다.
   # TLS는 Cloudflare 엣지에서 끝나므로 내부는 HTTP(:80)만 받고 포트를 공개하지 않는다.
   # Swarm API는 socket-proxy를 거쳐 조회만 한다. Docker 소켓을 직접 마운트하지 않는다.
-  # 공개 서비스는 모두 edge_public에서 찾는다. DB 등 platform_default의 내부 서비스에는 닿지 않으며,
+  # 기본망은 edge_public이고 scrcpy-web은 edge_scrcpy로 격리한다. DB 등 platform_default의 내부 서비스에는 닿지 않으며,
   # edge는 다른 스택의 네트워크에 의존하지 않는다.
   # X-Forwarded-*는 Swarm overlay 기본 대역(10.0.0.0/8)에서 온 요청만 신뢰한다.
   traefik:
@@ -80,6 +80,7 @@ services:
     networks:
       - default
       - socket
+      - scrcpy
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "traefik", "healthcheck", "--ping"]
@@ -124,8 +125,9 @@ services:
       - --insecure-oidc-allow-unverified-email=true
       - --insecure-oidc-skip-nonce=false
       - --code-challenge-method=S256
-      - --redirect-url=https://traefik.nowstart.org/oauth2/callback
+      - --redirect-url=/oauth2/callback
       - --whitelist-domain=traefik.nowstart.org
+      - --whitelist-domain=scrcpy-web.nowstart.org
       - --reverse-proxy=true
       - --trusted-proxy-ip=10.0.0.0/8
       - --upstream=static://202
@@ -148,7 +150,7 @@ services:
       mode: global
       labels:
         - traefik.enable=true
-        - traefik.http.routers.traefik-sso.rule=Host(`traefik.nowstart.org`) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.traefik-sso.rule=(Host(`traefik.nowstart.org`) || Host(`scrcpy-web.nowstart.org`)) && PathPrefix(`/oauth2/`)
         - traefik.http.routers.traefik-sso.priority=100
         - traefik.http.routers.traefik-sso.service=traefik-sso
         - traefik.http.services.traefik-sso.loadbalancer.server.port=4180
@@ -201,6 +203,11 @@ networks:
   # 스택 이름과 상관없이 같은 이름을 쓰도록 이름을 고정한다.
   default:
     name: edge_public
+    driver: overlay
+    driver_opts:
+      com.docker.network.driver.mtu: "1200"
+  scrcpy:
+    name: edge_scrcpy
     driver: overlay
     driver_opts:
       com.docker.network.driver.mtu: "1200"

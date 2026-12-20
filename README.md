@@ -41,7 +41,7 @@
 | `evergreen` | 로또·코인 서비스 | `platform_default`, PostgreSQL `evergreen` DB(coin) | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `postgres_client`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
 | `flame` | Flame 대시보드 | `edge_public`, NFS | — |
-| `scrcpy-web` | Android 화면 원격 조작 | `edge_public`, 무선 ADB, `scrcpy_htpasswd` | [scrcpy-web](scrcpy-web/README.md) |
+| `scrcpy-web` | Android 화면 원격 조작 | `edge_scrcpy`, Synology SSO, 무선 ADB | [scrcpy-web](scrcpy-web/README.md) |
 | `renovate` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 | [renovate](renovate/README.md) |
 
 ## 배포 (Portainer GitOps)
@@ -67,7 +67,7 @@
 2. `portainer`(수동), `platform`
 3. `postgres`
 4. `grafana`, `barosteel`, `chzzk`, `evergreen`
-5. `bitwarden`, `flame`
+5. `bitwarden`, `flame`, `scrcpy-web`
 
 Portainer가 없는 새 클러스터에서는 `edge`, `portainer`를 매니저에서 `docker stack deploy`로 먼저 배포합니다.
 

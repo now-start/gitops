@@ -27,32 +27,17 @@ services:
       restart_policy:
         condition: any
         delay: 5s
-
-  proxy:
-    image: nginx:1.30.0-alpine
-    networks: [default, edge_public]
-    configs:
-      - source: nginx
-        target: /etc/nginx/nginx.conf
-    secrets:
-      - scrcpy_htpasswd
-    deploy:
       labels:
         - traefik.enable=true
+        - traefik.swarm.network=edge_scrcpy
         - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
-        - traefik.http.services.scrcpy-web.loadbalancer.server.port=8080
+        - traefik.http.routers.scrcpy-web.middlewares=traefik-dashboard-auth@swarm
+        - traefik.http.services.scrcpy-web.loadbalancer.server.port=8000
 
 networks:
-  edge_public:
+  default:
     external: true
+    name: edge_scrcpy
 
 volumes:
   data:
-
-configs:
-  nginx:
-    file: ./nginx.conf
-
-secrets:
-  scrcpy_htpasswd:
-    external: true
