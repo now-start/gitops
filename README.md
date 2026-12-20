@@ -8,6 +8,10 @@
 스택 설정은 Git만을 기준으로 관리합니다. Portainer에서 직접 수정한 내용은
 다음 Git 가져오기에서 덮어써지므로, 구조와 버전 변경은 이 저장소의 PR로 반영합니다.
 
+## 네트워크 구성
+
+[![Swarm 네트워크 구성도](docs/network-architecture.png)](docs/network-architecture.svg)
+
 ## 저장소 구성
 
 | 경로 | 내용 |
@@ -41,6 +45,7 @@
 | `evergreen` | 로또·코인 서비스 | `platform_default`, PostgreSQL `evergreen` DB(coin) | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `postgres_client`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
 | `flame` | Flame 대시보드 | `edge_public`, NFS | — |
+| `scrcpy-web` | Android 화면 원격 조작 | `edge_private`, Synology SSO, 무선 ADB, NFS | [scrcpy-web](scrcpy-web/README.md) |
 | `renovate` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 | [renovate](renovate/README.md) |
 
 ## 배포 (Portainer GitOps)
@@ -66,7 +71,7 @@
 2. `portainer`(수동), `platform`
 3. `postgres`
 4. `grafana`, `barosteel`, `chzzk`, `evergreen`
-5. `bitwarden`, `flame`
+5. `bitwarden`, `flame`, `scrcpy-web`
 
 Portainer가 없는 새 클러스터에서는 `edge`, `portainer`를 매니저에서 `docker stack deploy`로 먼저 배포합니다.
 
@@ -104,7 +109,7 @@ Git으로 추적하는 Compose 파일에 둡니다.
   로그인 폼과 SSO를 함께 열며, SSO 장애 때는 로컬 관리자 `admin`으로 로그인합니다.
 - `barosteel`, `chzzk`, `evergreen`(coin)은 Config Server 설정으로 `postgres` 스택의 `barosteel`, `nyang_nyang_bot`, `evergreen` DB에 접속합니다.
 - `chzzk`를 배포하기 전에 Config Server의 `google.spreadsheet.key`에 암호화된 서비스 계정 JSON이 반영되어 있어야 합니다.
-- NFS를 쓰는 스택(`portainer`, `flame`)의 태스크가 배치될 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서
+- NFS를 쓰는 스택(`portainer`, `flame`, `scrcpy-web`)의 태스크가 배치될 노드는 `NOW_START`의 Tailscale 주소 `100.100.1.1`에서
   NFSv4를 마운트할 수 있어야 합니다. DSM NFS 권한은 Tailscale 클라이언트 대역 `100.64.0.0/10`을 허용해야 합니다.
 - 비공개 이미지를 사용하려면 매니저에서 `ghcr.io` 인증을 완료해야 합니다.
 - 호스트 포트를 공개하는 서비스는 없습니다. 외부 공개는 모두 `edge`의 Traefik을 거칩니다([edge 안내](edge/README.md)).

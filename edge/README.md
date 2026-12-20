@@ -1,7 +1,7 @@
 # edge 스택: Cloudflare Tunnel과 Traefik
 
 `edge` 스택은 Cloudflare Tunnel 커넥터(`cloudflared`), 클러스터 내부 라우터(Traefik),
-Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
+Traefik 관리 화면과 scrcpy-web용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API 프록시(`socket-proxy`)를 매니저마다 하나씩 실행합니다.
 커넥터가 Cloudflare로 바깥 방향 연결을 만들므로 공유기 포트포워딩·DDNS 없이 외부 요청을 받고,
 매니저 하나가 중단되어도 남은 커넥터로 요청이 들어옵니다. 네 서비스 모두 포트를 공개하지 않습니다.
 `edge`는 다른 스택에 의존하지 않으므로 가장 먼저 배포합니다.
@@ -10,12 +10,14 @@ Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API �
 사용자 → Cloudflare 엣지(TLS) → cloudflared → Traefik → 서비스
                                   (edge_public)   │
                                                   ├─ edge_public: platform_gateway, grafana, portainer, bitwarden, flame, pgadmin
+                                                  ├─ edge_private: scrcpy-web
                                                   └─ edge_socket(내부 전용): socket-proxy → 매니저 Docker 소켓
 ```
 
 | 네트워크 | 연결 대상 | 용도 |
 | --- | --- | --- |
 | `edge_public` | cloudflared, Traefik, Portainer 서버, `edge` 뒤에 배포하는 공개 서비스 | 공개 서비스용. `edge` 스택이 이름을 고정해 생성 |
+| `edge_private` | Traefik, scrcpy-web 등 관리 서비스 | edge가 생성하는 관리 서비스 공용 overlay |
 | `edge_socket` | Traefik, socket-proxy | 외부 연결이 없는 내부 전용 overlay |
 
 - cloudflared는 `edge_public`에만 연결합니다. 데이터베이스 등 공개하지 않는 서비스에는 닿지 않습니다.
@@ -27,7 +29,7 @@ Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API �
 - `platform`의 gateway와 `grafana`는 내부 통신용 `platform_default`를 유지하고 `edge_public`을 추가로 연결합니다.
   gateway는 HOSTNAME이 IPv4 두 개로 풀리므로 Config Server와 같은 대역의 주소를 골라 Hazelcast에
   사용하고 그 주소에만 바인딩합니다(platform 저장소 `docs/network-address-selection.md`).
-- Traefik은 `edge_public`과 `edge_socket`에만 연결합니다. DB 등 `platform_default`의 내부 서비스에는 닿지 않고,
+- Traefik은 `edge_public`, `edge_private`, `edge_socket`에만 연결합니다. DB 등 `platform_default`의 내부 서비스에는 닿지 않고,
   `edge`는 다른 스택의 네트워크에 의존하지 않습니다.
 
 ## 처음 설정
@@ -55,17 +57,30 @@ Traefik 관리 화면용 SSO 인증(`oauth2-proxy`), Traefik 전용 Docker API �
 | `grafana.nowstart.org` | `grafana_grafana` | `edge_public` | `3000` |
 | `portainer.nowstart.org` | `portainer_portainer` | `edge_public` | `9000`(HTTP) |
 | `bitwarden.nowstart.org` | `bitwarden_bitwarden` | `edge_public` | `80` |
+| `scrcpy-web.nowstart.org` | `scrcpy-web_app` | `edge_private` | `8000` |
 | `flame.nowstart.org` | `flame_flame` | `edge_public` | `5005` |
 | `pgadmin.nowstart.org` | `postgres_pgadmin` | `edge_public` | `80` |
 | `traefik.nowstart.org` | Traefik 관리 화면(`api@internal`) | 해당 없음 | 해당 없음 |
 
-## Traefik 관리 화면 SSO
+## Traefik 관리 화면과 scrcpy-web SSO
 
-Traefik 관리 화면과 API는 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
+Traefik 관리 화면과 API, scrcpy-web은 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
 `administrators` 그룹만 접근할 수 있습니다. 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
-인증 서비스 장애 시 대시보드 접근은 차단되며, 다른 서비스에는 이 미들웨어를 적용하지 않습니다.
+터널은 기존 `edge_traefik:80`을 유지합니다. `web` 진입점에서 등록된 관리 호스트의 요청을 다음 순서로 처리합니다.
 
-Synology SSO에 등록한 OIDC 앱의 콜백 URL은 `https://traefik.nowstart.org/oauth2/callback`입니다.
+1. 각 스택의 SSO 라우터(우선순위 100)는 `/oauth2/` 요청을 OAuth2 Proxy로 직접 보내 인증 루프를 방지합니다.
+2. 각 스택의 진입 라우터(우선순위 90)는 나머지 관리 요청의 Host를 유지해 Traefik의 `private` 진입점(8081)으로 전달합니다.
+3. `private`은 모든 연결 라우터에 `private-auth@swarm`을 적용합니다. 인증에 실패하거나
+   OAuth2 Proxy가 응답하지 않으면 백엔드로 전달하지 않습니다. 8081은 호스트에 게시하지 않습니다.
+
+일반 서비스는 기본 진입점 `web`을 사용하며 이 인증을 거치지 않습니다.
+
+Synology SSO의 동일한 OIDC 앱에 두 콜백 URL을 등록합니다.
+OAuth2 Proxy는 전달된 호스트와 /oauth2/callback 경로로 HTTPS 콜백을 구성합니다.
+
+- `https://traefik.nowstart.org/oauth2/callback`
+- `https://scrcpy-web.nowstart.org/oauth2/callback`
+
 `openid email groups` 범위를 사용하고, issuer·인증·토큰 주소는 모두 HTTPS입니다.
 Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검사는 생략하지만,
 토큰 서명·issuer·nonce 검증과 `administrators` 그룹 검사는 유지합니다.
@@ -76,7 +91,7 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
 - `OAUTH2_PROXY_CLIENT_SECRET`: 등록한 Synology OIDC 앱의 Client Secret
 - `OAUTH2_PROXY_COOKIE_SECRET`: `openssl rand -base64 32 | tr '+/' '-_'`로 만든 쿠키 암호화 키. 모든 복제본에 같은 값을 사용합니다.
 
-쿠키는 HTTPS 전용·HttpOnly이며, `traefik.nowstart.org`에만 적용되고 1시간 후 만료됩니다.
+쿠키는 HTTPS 전용·HttpOnly이며, 호스트마다 별도로 발급되고 1시간 후 만료됩니다.
 쿠키 키 교체 시 기존 세션도 무효화됩니다.
 
 배포 후 로그아웃 상태에서 `/dashboard/`와 `/api/overview`가 HTTPS SSO로 이동하는지,
@@ -98,8 +113,19 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
   예: ``traefik.http.routers.platform-gateway.rule=Host(`spring.nowstart.org`)``
 - 서비스 이름(`<스택 이름>` 자리)은 모든 스택에서 겹치지 않아야 합니다. 같은 이름을 쓰면 서로 다른 서비스가
   하나의 부하 분산 대상으로 합쳐집니다.
-- Traefik은 `edge_public`에만 연결하므로 공개할 서비스는 반드시 `edge_public`에 연결합니다.
-  다른 네트워크를 가리키는 `traefik.swarm.network` 라벨은 쓰지 않습니다.
+- 일반 공개 서비스는 `edge_public`에 연결합니다.
+- 관리 서비스는 외부 네트워크 `edge_private`을 사용하고 `deploy.labels`에
+  `traefik.swarm.network=edge_private`를 지정합니다. [scrcpy-web 예시](../scrcpy-web/docker-compose.yml)를 참고하세요.
+  같은 망의 서비스끼리는 Traefik을 거치지 않고 직접 통신할 수 있으므로 서로 신뢰하는 서비스만 연결합니다.
+  태블릿 연결과 의존성 다운로드를 위해 외부로 나가는 통신은 허용합니다.
+- 새 관리 서비스는 아래 세 라우터를 해당 스택의 `deploy.labels`에 선언합니다.
+  [scrcpy-web](../scrcpy-web/docker-compose.yml)의 라우터 이름과 Host, 앱 서비스 이름 및 포트를 바꿔 사용합니다.
+  - `web`에서 해당 Host와 `/oauth2/` 경로 접두사가 일치하면 `traefik-sso@swarm`으로 전달합니다(우선순위 100).
+  - `web`에서 해당 Host의 나머지 요청을 `private-ingress@swarm`으로 전달합니다(우선순위 90).
+  - 앱 백엔드로 연결하는 라우터에는 `entrypoints=private`만 지정합니다. 네트워크 연결만으로는 SSO가 적용되지 않습니다.
+- 최초 edge 갱신 후에는 새 서비스의 HTTPS `/oauth2/callback`을 Synology OIDC 앱에 등록하고
+  서비스 스택만 배포합니다. 기존 와일드카드 터널을 사용하며 edge 재배포는 필요 없습니다.
+  새 호스트의 로그인 복귀 경로는 상대 경로로 처리하며 도메인 전체를 리디렉션 허용 목록에 추가하지 않습니다.
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
   `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다.
 - 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
