@@ -99,7 +99,7 @@ services:
         - traefik.http.routers.traefik-dashboard.service=api@internal
         - traefik.http.routers.traefik-dashboard.entrypoints=private
         - traefik.http.routers.private-ingress.entrypoints=web
-        - traefik.http.routers.private-ingress.rule=Host(`traefik.nowstart.org`) || Host(`scrcpy-web.nowstart.org`)
+        - traefik.http.routers.private-ingress.rule=Host(`traefik.nowstart.org`)
         - traefik.http.routers.private-ingress.priority=90
         - traefik.http.routers.private-ingress.service=private-ingress
         - traefik.http.middlewares.private-auth.forwardauth.address=http://oauth2-proxy:4180/
@@ -135,7 +135,6 @@ services:
       - --code-challenge-method=S256
       - --redirect-url=/oauth2/callback
       - --whitelist-domain=traefik.nowstart.org
-      - --whitelist-domain=scrcpy-web.nowstart.org
       - --reverse-proxy=true
       - --trusted-proxy-ip=10.0.0.0/8
       - --upstream=static://202
@@ -158,7 +157,7 @@ services:
       mode: global
       labels:
         - traefik.enable=true
-        - traefik.http.routers.traefik-sso.rule=(Host(`traefik.nowstart.org`) || Host(`scrcpy-web.nowstart.org`)) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.traefik-sso.rule=Host(`traefik.nowstart.org`) && PathPrefix(`/oauth2/`)
         - traefik.http.routers.traefik-sso.entrypoints=web
         - traefik.http.routers.traefik-sso.priority=100
         - traefik.http.routers.traefik-sso.service=traefik-sso

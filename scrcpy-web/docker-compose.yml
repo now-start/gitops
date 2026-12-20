@@ -28,7 +28,17 @@ services:
       labels:
         - traefik.enable=true
         - traefik.swarm.network=edge_private
+        # web routes select shared edge services. Only private can reach the app.
+        - traefik.http.routers.scrcpy-web-sso.entrypoints=web
+        - traefik.http.routers.scrcpy-web-sso.rule=Host(`scrcpy-web.nowstart.org`) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.scrcpy-web-sso.priority=100
+        - traefik.http.routers.scrcpy-web-sso.service=traefik-sso@swarm
+        - traefik.http.routers.scrcpy-web-ingress.entrypoints=web
+        - traefik.http.routers.scrcpy-web-ingress.rule=Host(`scrcpy-web.nowstart.org`)
+        - traefik.http.routers.scrcpy-web-ingress.priority=90
+        - traefik.http.routers.scrcpy-web-ingress.service=private-ingress@swarm
         - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
+        - traefik.http.routers.scrcpy-web.service=scrcpy-web
         - traefik.http.routers.scrcpy-web.entrypoints=private
         - traefik.http.services.scrcpy-web.loadbalancer.server.port=8000
 

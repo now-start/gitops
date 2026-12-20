@@ -9,7 +9,7 @@ edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 Forwa
 
 1. [edge SSO 설정](../edge/README.md)에 따라 기존 Synology OIDC 앱에
    `https://scrcpy-web.nowstart.org/oauth2/callback`을 추가한다. 대시보드 콜백은 유지한다.
-2. edge 스택을 먼저 갱신한다. Cloudflare Tunnel에서 scrcpy-web.nowstart.org가
+2. 최초 한 번만 private 진입점이 포함된 edge를 배포한다. Cloudflare Tunnel에서 scrcpy-web.nowstart.org가
    Traefik으로 연결되는지 확인하고 HTTPS로만 접근한다.
 3. Portainer에서 스택 이름 scrcpy-web, 경로 scrcpy-web/docker-compose.yml을 지정한다.
    배포 전 Swarm 매니저에서 태블릿에 접근 가능한 Linux x86_64 노드 한 대에만
@@ -27,5 +27,5 @@ Android 11 이상에서 개발자 옵션 → 무선 디버깅 → 페어링 코�
 Docker 네트워크에서는 자동 검색이 제한될 수 있다. 재부팅 후에는 포트 변경 여부를 확인한다.
 
 앱 설정, 계정과 ADB 키는 해당 노드의 data 볼륨(/data)에 저장된다.
-호스트명 변경 시 SSO 콜백, edge의 호스트 규칙과 허용 목록, 앱의 Traefik 라벨과 초기화 명령을 수정한다. 기존 볼륨에서는
+호스트명 변경 시 SSO 콜백, 앱의 Traefik 라벨과 초기화 명령을 수정한다. 기존 볼륨에서는
 /data/config.json의 allowedHosts도 변경하고 앱을 재시작한다.

@@ -66,10 +66,10 @@ Traefik 관리 화면과 scrcpy-web용 SSO 인증(`oauth2-proxy`), Traefik 전�
 
 Traefik 관리 화면과 API, scrcpy-web은 `oauth2-proxy`의 ForwardAuth로 Synology SSO 인증을 거치며,
 `administrators` 그룹만 접근할 수 있습니다. 로그인/콜백 경로인 `/oauth2/`만 인증 프록시로 직접 보냅니다.
-터널은 기존 `edge_traefik:80`을 유지합니다. `web` 진입점에서 두 호스트의 요청을 다음 순서로 처리합니다.
+터널은 기존 `edge_traefik:80`을 유지합니다. `web` 진입점에서 등록된 관리 호스트의 요청을 다음 순서로 처리합니다.
 
-1. `traefik-sso`(우선순위 100)는 `/oauth2/` 요청을 OAuth2 Proxy로 직접 보내 인증 루프를 방지합니다.
-2. `private-ingress`(우선순위 90)는 나머지 관리 요청의 Host를 유지해 Traefik의 `private` 진입점(8081)으로 전달합니다.
+1. 각 스택의 SSO 라우터(우선순위 100)는 `/oauth2/` 요청을 OAuth2 Proxy로 직접 보내 인증 루프를 방지합니다.
+2. 각 스택의 진입 라우터(우선순위 90)는 나머지 관리 요청의 Host를 유지해 Traefik의 `private` 진입점(8081)으로 전달합니다.
 3. `private`은 모든 연결 라우터에 `private-auth@swarm`을 적용합니다. 인증에 실패하거나
    OAuth2 Proxy가 응답하지 않으면 백엔드로 전달하지 않습니다. 8081은 호스트에 게시하지 않습니다.
 
@@ -91,7 +91,7 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
 - `OAUTH2_PROXY_CLIENT_SECRET`: 등록한 Synology OIDC 앱의 Client Secret
 - `OAUTH2_PROXY_COOKIE_SECRET`: `openssl rand -base64 32 | tr '+/' '-_'`로 만든 쿠키 암호화 키. 모든 복제본에 같은 값을 사용합니다.
 
-쿠키는 HTTPS 전용·HttpOnly이며, 두 호스트에 각각 발급되며 1시간 후 만료됩니다.
+쿠키는 HTTPS 전용·HttpOnly이며, 호스트마다 별도로 발급되고 1시간 후 만료됩니다.
 쿠키 키 교체 시 기존 세션도 무효화됩니다.
 
 배포 후 로그아웃 상태에서 `/dashboard/`와 `/api/overview`가 HTTPS SSO로 이동하는지,
@@ -118,10 +118,14 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
   `traefik.swarm.network=edge_private`를 지정합니다. [scrcpy-web 예시](../scrcpy-web/docker-compose.yml)를 참고하세요.
   같은 망의 서비스끼리는 Traefik을 거치지 않고 직접 통신할 수 있으므로 서로 신뢰하는 서비스만 연결합니다.
   태블릿 연결과 의존성 다운로드를 위해 외부로 나가는 통신은 허용합니다.
-- 네트워크 선택만으로 SSO가 적용되지는 않습니다. Synology 관리자 인증을 재사용하려면
-  `traefik.http.routers.<이름>.entrypoints=private`을 지정합니다. 새 호스트를 `private-ingress`와
-  `traefik-sso` 라우터의 Host 규칙 및 OAuth2 Proxy의 `--whitelist-domain`에 추가합니다.
-  Synology OIDC 앱에도 해당 호스트의 HTTPS `/oauth2/callback` URL을 등록합니다.
+- 새 관리 서비스는 아래 세 라우터를 해당 스택의 `deploy.labels`에 선언합니다.
+  [scrcpy-web](../scrcpy-web/docker-compose.yml)의 라우터 이름과 Host, 앱 서비스 이름 및 포트를 바꿔 사용합니다.
+  - `web`에서 해당 Host와 `/oauth2/` 경로 접두사가 일치하면 `traefik-sso@swarm`으로 전달합니다(우선순위 100).
+  - `web`에서 해당 Host의 나머지 요청을 `private-ingress@swarm`으로 전달합니다(우선순위 90).
+  - 앱 백엔드로 연결하는 라우터에는 `entrypoints=private`만 지정합니다. 네트워크 연결만으로는 SSO가 적용되지 않습니다.
+- 최초 edge 갱신 후에는 새 서비스의 HTTPS `/oauth2/callback`을 Synology OIDC 앱에 등록하고
+  서비스 스택만 배포합니다. 기존 와일드카드 터널을 사용하며 edge 재배포는 필요 없습니다.
+  새 호스트의 로그인 복귀 경로는 상대 경로로 처리하며 도메인 전체를 리디렉션 허용 목록에 추가하지 않습니다.
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
   `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다.
 - 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
