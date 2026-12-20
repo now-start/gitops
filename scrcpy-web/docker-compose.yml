@@ -1,18 +1,19 @@
 services:
-  scrcpy-web:
-    image: ghcr.io/now-start/scrcpy-web:4.0
+  app:
+    image: bilbospocketses/ws-scrcpy-web:0.5.13
+    # Initialize the reverse-proxy hostname once. Keep settings editable by the app.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -e /data/config.json ]; then
+          echo '{"allowedHosts":["scrcpy-web.nowstart.org"]}' > /data/config.json
+        fi
+        exec /app/start.sh
     environment:
-      PHONE: ${SCRCPY_PHONE:?SCRCPY_PHONE is required}
-      RES: ${SCRCPY_RES:-1080x2424x24}
+      WS_SCRCPY_ALLOW_REMOTE_ADMIN: "${SCRCPY_SETUP:-0}"
     volumes:
-      - adb_keys:/root/.android
-    secrets:
-      - scrcpy_htpasswd
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ >/dev/null && pgrep -x x11vnc && pgrep -f '[w]ebsockify 127.0.0.1'"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+      - data:/data
     deploy:
       replicas: 1
       placement:
@@ -26,18 +27,31 @@ services:
       restart_policy:
         condition: any
         delay: 5s
+
+  proxy:
+    image: nginx:1.30.0-alpine
+    networks: [default, edge_public]
+    configs:
+      - source: nginx
+        target: /etc/nginx/nginx.conf
+    secrets:
+      - scrcpy_htpasswd
+    deploy:
       labels:
         - traefik.enable=true
         - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
         - traefik.http.services.scrcpy-web.loadbalancer.server.port=8080
 
 networks:
-  default:
+  edge_public:
     external: true
-    name: edge_public
 
 volumes:
-  adb_keys:
+  data:
+
+configs:
+  nginx:
+    file: ./nginx.conf
 
 secrets:
   scrcpy_htpasswd:
