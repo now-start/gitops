@@ -16,10 +16,6 @@ Traefik이 웹, API, WebSocket 요청에 기존 대시보드의 ForwardAuth를 �
    최초 실행 시 ADB 다운로드를 위해 인터넷 연결이 필요하다.
 4. https://scrcpy-web.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
    Synology administrators 그룹만 접근할 수 있는지 확인한다.
-5. 앱 자체 관리자 설정이 필요할 때만 SCRCPY_SETUP=1로 배포한다.
-   이때 SSO를 통과하면 앱 로그인 없이 관리자 설정을 바꿀 수 있다.
-   Settings → Users에서 관리자 계정과 비밀번호를 만들고 로그인을 활성화한 뒤
-   SCRCPY_SETUP=0으로 재배포한다. 기본값은 0이다.
 
 ## 무선 연결
 

@@ -10,8 +10,6 @@ services:
           echo '{"allowedHosts":["scrcpy-web.nowstart.org"]}' > /data/config.json
         fi
         exec /app/start.sh
-    environment:
-      WS_SCRCPY_ALLOW_REMOTE_ADMIN: "${SCRCPY_SETUP:-0}"
     volumes:
       - data:/data
     deploy:
