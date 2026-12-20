@@ -27,7 +27,7 @@ services:
         delay: 5s
       labels:
         - traefik.enable=true
-        - traefik.swarm.network=edge_scrcpy
+        - traefik.swarm.network=edge_private
         - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
         - traefik.http.routers.scrcpy-web.middlewares=traefik-dashboard-auth@swarm
         - traefik.http.services.scrcpy-web.loadbalancer.server.port=8000
@@ -35,7 +35,7 @@ services:
 networks:
   default:
     external: true
-    name: edge_scrcpy
+    name: edge_private
 
 volumes:
   data:

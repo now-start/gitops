@@ -2,7 +2,7 @@
 
 [ws-scrcpy-web](https://github.com/bilbospocketses/ws-scrcpy-web) 공개 이미지를 사용한다.
 Traefik이 웹, API, WebSocket 요청에 기존 대시보드의 ForwardAuth를 적용한다.
-로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. 앱은 전용 edge_scrcpy 네트워크에만
+로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. 앱은 관리 서비스용 edge_private 네트워크에만
 연결하며 호스트에 포트를 게시하지 않는다.
 
 ## 배포

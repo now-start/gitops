@@ -54,7 +54,7 @@ services:
   # 다른 호스트 이름이 필요하면 router rule 라벨로 덮어쓴다.
   # TLS는 Cloudflare 엣지에서 끝나므로 내부는 HTTP(:80)만 받고 포트를 공개하지 않는다.
   # Swarm API는 socket-proxy를 거쳐 조회만 한다. Docker 소켓을 직접 마운트하지 않는다.
-  # 기본망은 edge_public이고 scrcpy-web은 edge_scrcpy로 격리한다. DB 등 platform_default의 내부 서비스에는 닿지 않으며,
+  # 기본망은 edge_public이고 관리 서비스는 edge_private로 분리한다. DB 등 platform_default의 내부 서비스에는 닿지 않으며,
   # edge는 다른 스택의 네트워크에 의존하지 않는다.
   # X-Forwarded-*는 Swarm overlay 기본 대역(10.0.0.0/8)에서 온 요청만 신뢰한다.
   traefik:
@@ -80,7 +80,7 @@ services:
     networks:
       - default
       - socket
-      - scrcpy
+      - private
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "traefik", "healthcheck", "--ping"]
@@ -206,8 +206,8 @@ networks:
     driver: overlay
     driver_opts:
       com.docker.network.driver.mtu: "1200"
-  scrcpy:
-    name: edge_scrcpy
+  private:
+    name: edge_private
     driver: overlay
     driver_opts:
       com.docker.network.driver.mtu: "1200"

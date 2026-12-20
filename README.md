@@ -41,7 +41,7 @@
 | `evergreen` | 로또·코인 서비스 | `platform_default`, PostgreSQL `evergreen` DB(coin) | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `postgres_client`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
 | `flame` | Flame 대시보드 | `edge_public`, NFS | — |
-| `scrcpy-web` | Android 화면 원격 조작 | `edge_scrcpy`, Synology SSO, 무선 ADB | [scrcpy-web](scrcpy-web/README.md) |
+| `scrcpy-web` | Android 화면 원격 조작 | `edge_private`, Synology SSO, 무선 ADB | [scrcpy-web](scrcpy-web/README.md) |
 | `renovate` | 이미지 태그와 GitHub Actions 의존성을 갱신하는 자체 호스팅 Renovate | 없음 | [renovate](renovate/README.md) |
 
 ## 배포 (Portainer GitOps)
