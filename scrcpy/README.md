@@ -5,6 +5,25 @@ edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 Forwa
 로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. 앱은 관리 서비스용 edge_private 네트워크에만
 연결하며 호스트에 포트를 게시하지 않는다.
 
+## 기존 스택 이름 변경 시 데이터 이전
+
+신규 설치는 이 절차를 건너뛴다. 기존 `scrcpy-web` 스택은 이름을 바꾸면 로컬 볼륨과
+NFS 경로가 모두 달라진다. 먼저 아래 배포 절차의 SSO 콜백을 추가하고 이전 주소는 검증까지 유지한다.
+
+1. Portainer에서 이전 스택의 Git 자동 업데이트를 멈추고 NOW_START에서
+   `docker service scale scrcpy-web_app=0`으로 기존 태스크를 종료한다. 실행 중인 태스크가
+   없는지 확인하고 원본 볼륨과 NAS 키를 백업한다.
+2. 새 볼륨 `scrcpy_data`와 NAS 경로 `/volume1/docker/scrcpy`가 비어 있는지 확인한다.
+   이미 데이터가 있으면 덮어쓰지 않는다. NOW_START에서 `docker volume create --label com.docker.stack.namespace=scrcpy scrcpy_data`를 실행한다.
+   이전 볼륨 `scrcpy-web_data`는 읽기 전용, 새 볼륨은 쓰기 가능으로 임시 컨테이너에 마운트해
+   원본 전체를 숨김 파일과 소유권까지 보존하며 복사한다. SQLite의 WAL 파일도 함께 복사한다.
+3. NAS에서 `/volume1/docker/scrcpy-web/.android`를 `/volume1/docker/scrcpy/.android`로
+   복사한다. UID/GID 1000:1000과 디렉터리 권한 0700을 확인하고 개인키를 출력하지 않는다.
+4. 복사본의 `/data/config.json`에서 `allowedHosts`의 이전 호스트만 `scrcpy.nowstart.org`로
+   교체한다. 기존 파일이 있으면 시작 스크립트가 자동으로 변경하지 않는다.
+5. 새 스택을 아래 경로로 등록하고 관리자 로그인, 기기 목록과 화면 연결을 확인한 뒤
+   이전 스택을 정리한다. 문제가 있으면 새 스택을 중지하고 이전 Git 리비전과 원본 볼륨으로 복구한다.
+
 ## 배포
 
 1. [edge SSO 설정](../edge/README.md)에 따라 기존 Synology OIDC 앱에
