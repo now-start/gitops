@@ -22,8 +22,6 @@ services:
       replicas: 1
       placement:
         constraints:
-          - node.platform.os == linux
-          - node.platform.arch == x86_64
           - node.role == manager
       update_config:
         order: stop-first
