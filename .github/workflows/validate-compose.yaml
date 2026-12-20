@@ -60,7 +60,7 @@ jobs:
             portainer/docker-compose.yml
             postgres/docker-compose.yml
             renovate/docker-compose.yml
-            scrcpy-web/docker-compose.yml
+            scrcpy/docker-compose.yml
           )
 
           for compose_file in "${compose_files[@]}"; do

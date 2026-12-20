@@ -12,7 +12,7 @@ services:
         mkdir -p /shared/.android
         test -w /shared/.android
         if [ ! -e /data/config.json ]; then
-          echo '{"allowedHosts":["scrcpy-web.nowstart.org"]}' > /data/config.json
+          echo '{"allowedHosts":["scrcpy.nowstart.org"]}' > /data/config.json
         fi
         exec /app/start.sh
     volumes:
@@ -34,18 +34,18 @@ services:
         - traefik.enable=true
         - traefik.swarm.network=edge_private
         # web routes select shared edge services. Only private can reach the app.
-        - traefik.http.routers.scrcpy-web-sso.entrypoints=web
-        - traefik.http.routers.scrcpy-web-sso.rule=Host(`scrcpy-web.nowstart.org`) && PathPrefix(`/oauth2/`)
-        - traefik.http.routers.scrcpy-web-sso.priority=100
-        - traefik.http.routers.scrcpy-web-sso.service=traefik-sso@swarm
-        - traefik.http.routers.scrcpy-web-ingress.entrypoints=web
-        - traefik.http.routers.scrcpy-web-ingress.rule=Host(`scrcpy-web.nowstart.org`)
-        - traefik.http.routers.scrcpy-web-ingress.priority=90
-        - traefik.http.routers.scrcpy-web-ingress.service=private-ingress@swarm
-        - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
-        - traefik.http.routers.scrcpy-web.service=scrcpy-web
-        - traefik.http.routers.scrcpy-web.entrypoints=private
-        - traefik.http.services.scrcpy-web.loadbalancer.server.port=8000
+        - traefik.http.routers.scrcpy-sso.entrypoints=web
+        - traefik.http.routers.scrcpy-sso.rule=Host(`scrcpy.nowstart.org`) && PathPrefix(`/oauth2/`)
+        - traefik.http.routers.scrcpy-sso.priority=100
+        - traefik.http.routers.scrcpy-sso.service=traefik-sso@swarm
+        - traefik.http.routers.scrcpy-ingress.entrypoints=web
+        - traefik.http.routers.scrcpy-ingress.rule=Host(`scrcpy.nowstart.org`)
+        - traefik.http.routers.scrcpy-ingress.priority=90
+        - traefik.http.routers.scrcpy-ingress.service=private-ingress@swarm
+        - traefik.http.routers.scrcpy.rule=Host(`scrcpy.nowstart.org`)
+        - traefik.http.routers.scrcpy.service=scrcpy
+        - traefik.http.routers.scrcpy.entrypoints=private
+        - traefik.http.services.scrcpy.loadbalancer.server.port=8000
 
 networks:
   default:
@@ -59,4 +59,4 @@ volumes:
     driver_opts:
       type: nfs
       o: addr=100.100.1.1,vers=4,hard
-      device: :/volume1/docker/scrcpy-web
+      device: :/volume1/docker/scrcpy

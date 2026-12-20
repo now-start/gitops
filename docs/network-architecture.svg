@@ -44,7 +44,7 @@
 <path d="M790 378V408" fill="none" stroke="#536c84" stroke-width="2.5" marker-end="url(#arrow)"/>
 <rect x="530" y="414" width="520" height="94" rx="14" fill="#fff" stroke="#cfdae5"/>
 <text x="552" y="448" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">인증 성공  /  관리 서비스</text>
-<text x="552" y="480" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Traefik 대시보드   ·   edge_private → scrcpy-web :8000</text>
+<text x="552" y="480" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Traefik 대시보드   ·   edge_private → scrcpy :8000</text>
 <text x="42" y="545" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="24" fill="#112d46" font-weight="700">서비스 간 연결</text>
 <text x="258" y="544" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="17" fill="#415b71" font-weight="400">여러 네트워크에 속한 서비스는 각 망에 반복 표기</text>
 <rect x="40" y="568" width="640" height="159" rx="14" fill="#fff" stroke="#cfdae5"/>
@@ -71,19 +71,19 @@
 <text x="1176" y="834" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Renovate  →  GitHub</text>
 <text x="42" y="916" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="24" fill="#112d46" font-weight="700">기기 연결과 영구 저장소</text>
 <rect x="40" y="939" width="460" height="145" rx="14" fill="#dcf6ef" stroke="#cfdae5"/>
-<text x="62" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">scrcpy-web  /  NOW_START</text>
+<text x="62" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">scrcpy  /  NOW_START</text>
 <text x="62" y="1005" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Linux x86_64  ·  무선 ADB → 태블릿</text>
 <text x="62" y="1033" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">키는 NAS에 저장하고 SQLite는</text>
 <text x="62" y="1061" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">실행 노드의 로컬 볼륨에 저장</text>
 <rect x="520" y="939" width="460" height="145" rx="14" fill="#fff" stroke="#cfdae5"/>
 <text x="542" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#006b60" font-weight="700">NOW_START  /  Tailscale</text>
 <text x="542" y="1005" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">100.100.1.1  ·  NFSv4</text>
-<text x="542" y="1033" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Portainer  ·  Flame  ·  scrcpy-web ADB 키</text>
+<text x="542" y="1033" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Portainer  ·  Flame  ·  scrcpy ADB 키</text>
 <text x="542" y="1061" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">노드에서 NFS 볼륨 마운트</text>
 <rect x="1000" y="939" width="460" height="145" rx="14" fill="#fff" stroke="#cfdae5"/>
 <text x="1022" y="973" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#6b4298" font-weight="700">노드 로컬 볼륨</text>
 <text x="1022" y="1005" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">PostgreSQL 및 etcd 멤버 데이터</text>
 <text x="1022" y="1033" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Grafana 텔레메트리</text>
-<text x="1022" y="1061" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">scrcpy-web 앱 DB 및 설정</text>
+<text x="1022" y="1061" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">scrcpy 앱 DB 및 설정</text>
 <text x="42" y="1124" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="17" fill="#415b71" font-weight="400">Compose 선언 기준   /   포트는 컨테이너 내부 포트입니다. 같은 overlay 안의 직접 통신은 Traefik 인증을 거치지 않습니다.</text>
 </svg>
