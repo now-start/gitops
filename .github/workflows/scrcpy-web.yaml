@@ -1,0 +1,25 @@
+name: Build scrcpy-web
+on:
+  push:
+    branches: [main]
+    paths: ['scrcpy-web/**', '.github/workflows/scrcpy-web.yaml']
+  pull_request:
+    paths: ['scrcpy-web/**', '.github/workflows/scrcpy-web.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: docker build -t ghcr.io/now-start/scrcpy-web:4.0 scrcpy-web
+      - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push ghcr.io/now-start/scrcpy-web:4.0

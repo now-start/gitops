@@ -1,0 +1,44 @@
+services:
+  scrcpy-web:
+    image: ghcr.io/now-start/scrcpy-web:4.0
+    environment:
+      PHONE: ${SCRCPY_PHONE:?SCRCPY_PHONE is required}
+      RES: ${SCRCPY_RES:-1080x2424x24}
+    volumes:
+      - adb_keys:/root/.android
+    secrets:
+      - scrcpy_htpasswd
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ >/dev/null && pgrep -x x11vnc && pgrep -f '[w]ebsockify 127.0.0.1'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.platform.os == linux
+          - node.platform.arch == x86_64
+          - node.hostname == ${SCRCPY_NODE:?SCRCPY_NODE is required}
+      update_config:
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.scrcpy-web.rule=Host(`scrcpy-web.nowstart.org`)
+        - traefik.http.services.scrcpy-web.loadbalancer.server.port=8080
+
+networks:
+  default:
+    external: true
+    name: edge_public
+
+volumes:
+  adb_keys:
+
+secrets:
+  scrcpy_htpasswd:
+    external: true
