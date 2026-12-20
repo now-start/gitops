@@ -6,19 +6,25 @@ services:
       - /bin/sh
       - -ec
       - |
+        # Share the ADB identity only. SQLite WAL stays on local /data.
+        export HOME=/shared
+        umask 077
+        mkdir -p /shared/.android
+        test -w /shared/.android
         if [ ! -e /data/config.json ]; then
           echo '{"allowedHosts":["scrcpy-web.nowstart.org"]}' > /data/config.json
         fi
         exec /app/start.sh
     volumes:
       - data:/data
+      - shared:/shared
     deploy:
       replicas: 1
       placement:
         constraints:
           - node.platform.os == linux
           - node.platform.arch == x86_64
-          - node.labels.scrcpy-web == true
+          - node.role == manager
       update_config:
         order: stop-first
         failure_action: rollback
@@ -49,3 +55,9 @@ networks:
 
 volumes:
   data:
+  shared:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=100.100.1.1,vers=4,hard
+      device: :/volume1/docker/scrcpy-web
