@@ -8,16 +8,16 @@ edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 Forwa
 ## 배포
 
 1. [edge SSO 설정](../edge/README.md)에 따라 기존 Synology OIDC 앱에
-   `https://scrcpy-web.nowstart.org/oauth2/callback`을 추가한다. 대시보드 콜백은 유지한다.
-2. 최초 한 번만 private 진입점이 포함된 edge를 배포한다. Cloudflare Tunnel에서 scrcpy-web.nowstart.org가
+   `https://scrcpy.nowstart.org/oauth2/callback`을 추가한다. 대시보드 콜백은 유지한다.
+2. 최초 한 번만 private 진입점이 포함된 edge를 배포한다. Cloudflare Tunnel에서 scrcpy.nowstart.org가
    Traefik으로 연결되는지 확인하고 HTTPS로만 접근한다.
-3. NOW_START에 `/volume1/docker/scrcpy-web`을 준비한다. ADB 개인키를 보관하므로
+3. NOW_START에 `/volume1/docker/scrcpy`을 준비한다. ADB 개인키를 보관하므로
    컨테이너 UID/GID 1000:1000이 읽고 쓸 수 있도록 소유권과 접근 권한을 제한한다(권장 0700).
    NOW_START에서 `100.100.1.1`의 NFSv4 공유와 태블릿의
    무선 ADB 포트에 접근할 수 있어야 한다. 최초 ADB 다운로드에는 인터넷 연결도 필요하다.
-4. Portainer에서 스택 이름 scrcpy-web, 경로 scrcpy-web/docker-compose.yml을 지정한다.
+4. Portainer에서 스택 이름 scrcpy, 경로 scrcpy/docker-compose.yml을 지정한다.
    NOW_START 매니저에만 복제본 하나를 실행한다. 별도 환경 변수와 노드 라벨은 필요 없다.
-5. https://scrcpy-web.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
+5. https://scrcpy.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
    Synology administrators 그룹만 접근할 수 있는지 확인한다.
 
 ## 앱 관리자 최초 설정
@@ -32,7 +32,7 @@ Synology SSO는 Traefik 접근을 제어한다. 앱 자체 로그인까지 활�
 2. Swarm 매니저에서 임시 원격 관리를 켠다. 아래 명령은 같은 셸에서 실행한다.
 
    ```sh
-   svc=scrcpy-web_app
+   svc=scrcpy_app
    docker service update --env-add WS_SCRCPY_ALLOW_REMOTE_ADMIN=1 "$svc"
    ```
 
