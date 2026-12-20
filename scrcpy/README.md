@@ -51,7 +51,7 @@ Synology SSO는 Traefik 접근을 제어한다. 앱 자체 로그인까지 활�
 2. Swarm 매니저에서 임시 원격 관리를 켠다. 아래 명령은 같은 셸에서 실행한다.
 
    ```sh
-   svc=scrcpy_app
+   svc=scrcpy_scrcpy
    docker service update --env-add WS_SCRCPY_ALLOW_REMOTE_ADMIN=1 "$svc"
    ```
 

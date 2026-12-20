@@ -57,7 +57,7 @@ Traefik 관리 화면과 scrcpy용 SSO 인증(`oauth2-proxy`), Traefik 전용 Do
 | `grafana.nowstart.org` | `grafana_grafana` | `edge_public` | `3000` |
 | `portainer.nowstart.org` | `portainer_portainer` | `edge_public` | `9000`(HTTP) |
 | `bitwarden.nowstart.org` | `bitwarden_bitwarden` | `edge_public` | `80` |
-| `scrcpy.nowstart.org` | `scrcpy_app` | `edge_private` | `8000` |
+| `scrcpy.nowstart.org` | `scrcpy_scrcpy` | `edge_private` | `8000` |
 | `flame.nowstart.org` | `flame_flame` | `edge_public` | `5005` |
 | `pgadmin.nowstart.org` | `postgres_pgadmin` | `edge_public` | `80` |
 | `traefik.nowstart.org` | Traefik 관리 화면(`api@internal`) | 해당 없음 | 해당 없음 |
