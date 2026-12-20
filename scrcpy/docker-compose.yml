@@ -1,5 +1,5 @@
 services:
-  app:
+  scrcpy:
     image: bilbospocketses/ws-scrcpy-web:0.5.13
     # Initialize the reverse-proxy hostname once. Keep settings editable by the app.
     command:

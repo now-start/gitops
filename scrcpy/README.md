@@ -5,6 +5,20 @@ edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 Forwa
 로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. 앱은 관리 서비스용 edge_private 네트워크에만
 연결하며 호스트에 포트를 게시하지 않는다.
 
+## 같은 스택에서 서비스 키만 변경하는 경우
+
+이미 `scrcpy` 스택에서 `scrcpy_app`을 실행 중이면 볼륨을 복사하지 않는다.
+서비스 이름이 바뀌면 `stop-first`만으로 동시 실행을 막을 수 없다.
+
+1. Portainer에서 이 스택의 Git 자동 업데이트를 잠시 끈다.
+2. 매니저에서 `docker service scale scrcpy_app=0`을 실행한다.
+   `docker service ps scrcpy_app`에서 실행 중인 태스크가 없고 NOW_START에서
+   `docker ps -q --filter label=com.docker.swarm.service.name=scrcpy_app` 출력이 비었는지 확인한다.
+3. 새 Compose를 배포한 뒤 `scrcpy_scrcpy`가 1/1이고 기존 데이터와 기기가 보이는지 확인한다.
+   이전 서비스가 0/0으로 남았다면 `docker service rm scrcpy_app`으로 서비스만 제거한다.
+   `scrcpy_data`와 `scrcpy_shared`는 유지한다.
+4. Git 자동 업데이트를 다시 켠다.
+
 ## 기존 스택 이름 변경 시 데이터 이전
 
 신규 설치는 이 절차를 건너뛴다. 기존 `scrcpy-web` 스택은 이름을 바꾸면 로컬 볼륨과
@@ -51,7 +65,7 @@ Synology SSO는 Traefik 접근을 제어한다. 앱 자체 로그인까지 활�
 2. Swarm 매니저에서 임시 원격 관리를 켠다. 아래 명령은 같은 셸에서 실행한다.
 
    ```sh
-   svc=scrcpy_app
+   svc=scrcpy_scrcpy
    docker service update --env-add WS_SCRCPY_ALLOW_REMOTE_ADMIN=1 "$svc"
    ```
 
