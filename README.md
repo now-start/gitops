@@ -38,7 +38,7 @@
 | `edge` | Cloudflare Tunnel 커넥터, Traefik 내부 라우터, 조회 전용 Docker API 프록시 | Cloudflare 원격 관리 터널, 매니저 Docker 소켓. `edge_public` 생성 | [edge](edge/README.md) |
 | `portainer` | Portainer CE 기반 Swarm 관리(수동 관리) | `edge_public`, Synology Docker 볼륨 경로, NFS | [portainer](portainer/README.md) |
 | `platform` | Config, Eureka, Admin, Gateway | `edge_public`. 공통 overlay `platform_default` 생성 | [platform](platform/README.md) |
-| `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크. DB 전용 망 `postgres_client`·`postgres_backend` 생성 | [postgres](postgres/README.md) |
+| `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | pgAdmin용 `edge_public`, 노드별 로컬 디스크. DB 전용 망 `postgres_client`·`postgres_backend` 생성 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, `postgres_client`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
 | `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, `postgres_client`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
 | `chzzk` | nyang-nyang-bot | `platform_default`, `postgres_client`, PostgreSQL `nyang_nyang_bot` DB, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
@@ -65,7 +65,7 @@
 
 `edge`는 다른 스택에 의존하지 않습니다. `portainer`·`platform`·`postgres`(pgAdmin)·`grafana`·`bitwarden`·`flame`은 `edge`가 만든
 `edge_public`을, 애플리케이션 스택은 `platform`이 만든 `platform_default`를,
-`grafana`·`barosteel`·`chzzk`·`evergreen`·`bitwarden`은 `postgres`의 DB를 사용하므로 다음 순서로 배포합니다.
+`grafana`·`barosteel`·`chzzk`·`evergreen`·`bitwarden`은 `postgres`가 만든 `postgres_client`와 DB를 사용하므로 다음 순서로 배포합니다.
 
 1. `edge`
 2. `portainer`(수동), `platform`
@@ -102,7 +102,7 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - Portainer 기본 오버레이는 VXLAN 트래픽을 Tailscale에 맞추기 위해 MTU `1200`을 사용합니다.
 - 모든 스택 소유 오버레이 네트워크는 MTU `1200`을 사용합니다. 변경된 스택을 재배포하기 전에 기존 네트워크를 다시 생성하세요.
 - `portainer`, `platform`, `postgres`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
-- `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
+- `grafana`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
 - `bitwarden`, `grafana`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `postgres` 스택이 생성한 `postgres_client`가 있어야 합니다.
   `bitwarden`은 `bitwarden` DB·롤도 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
 - `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).

@@ -1,8 +1,8 @@
 # postgres 스택: PostgreSQL 고가용성 클러스터
 
 Zalando Spilo 이미지(Patroni + PostgreSQL 18), etcd 3개, HAProxy, pgAdmin을 실행합니다.
-스택 이름은 `postgres`입니다. DB 접속은 이 스택이 만드는 `postgres_client`, pgAdmin 웹 공개는 `edge_public`을 사용합니다.
-HAProxy는 정리 전까지 `platform_default`에도 붙어 있으므로 `platform`과 `edge` 스택을 먼저 배포합니다. DB 손님용 `postgres_client`와 DB 멤버용 `postgres_backend`는
+스택 이름은 `postgres`입니다. DB 접속은 이 스택이 만드는 `postgres_client`, pgAdmin 웹 공개는 `edge_public`을 사용하므로
+`edge` 스택을 먼저 배포합니다. DB 손님용 `postgres_client`와 DB 멤버용 `postgres_backend`는
 이 스택이 만듭니다([네트워크](#네트워크)).
 `.env.example`의 필수 값을 Portainer 스택 환경 변수에 넣고 Git 연동 스택을 만들면
 추가 작업 없이 클러스터가 구성됩니다. 필수 값이 비어 있으면 배포가 거부됩니다.
@@ -25,15 +25,14 @@ HAProxy 말고는 멤버에 닿지 못하게 합니다.
 
 | 네트워크 | 만드는 곳 | 붙는 서비스 | 바깥 통신 |
 | --- | --- | --- | --- |
-| `platform_default` | `platform` 스택 | HAProxy(정리 예정. DB 접속에 쓰는 서비스 없음) | 가능 |
 | `postgres_client` | 이 스택 | HAProxy, pgAdmin, DB를 쓰는 서비스 | 불가(internal) |
 | `postgres_backend` | 이 스택 | HAProxy, etcd·pg 멤버 | 불가(internal) |
 | `edge_public` | `edge` 스택 | pgAdmin 웹 화면 | 가능 |
 
 - DB를 쓰는 서비스는 `postgres_client`를 external로 추가 연결하고 `postgres_haproxy:5432`로 접속합니다.
   Config·Eureka 같은 앱 통신과 외부 통신은 원래 망을 그대로 씁니다. 현재 `bitwarden`, `grafana`, `barosteel`, `chzzk`, `evergreen`의 coin이 연결합니다.
-- HAProxy의 `platform_default` 연결은 모든 DB 서비스가 `postgres_client`로 옮겨 간 배포를 확인한 뒤 뺍니다.
-  그때까지 두 망에 모두 붙은 서비스는 어느 쪽 주소로 접속해도 같은 HAProxy에 닿습니다.
+- HAProxy는 `postgres_client`와 `postgres_backend`에만 붙습니다. 앱 망인 `platform_default`에서는 DB에 닿지 않으므로,
+  DB를 쓰는 새 서비스는 그 스택에 `postgres_client`만 추가합니다. 이 스택은 고치지 않습니다.
   Portainer는 스택마다 따로 Git을 확인하므로, 이 스택이 망을 만드는 변경과 다른 스택이 그 망을 쓰는 변경은
   커밋을 나눠 이 스택이 먼저 배포되게 합니다.
 
@@ -89,8 +88,8 @@ replica로 우회하지 않고 연결에 실패합니다. 추가 환경 변수�
 
 Spilo 기본 `pg_hba`는 SSL 연결만 허용합니다. HAProxy는 TLS를 종료하지 않고 그대로 전달하며,
 pgJDBC와 pgAdmin의 기본 `sslmode=prefer`로 접속됩니다.
-DB와 계정은 pgAdmin이나 `psql`로 만듭니다. `platform_default`는 attachable 네트워크가 아니므로
-`docker run --network`로는 붙을 수 없습니다. 일회성 작업은 `docker service create --network platform_default
+DB와 계정은 pgAdmin이나 `psql`로 만듭니다. `postgres_client`는 attachable 네트워크가 아니므로
+`docker run --network`로는 붙을 수 없습니다. 일회성 작업은 `docker service create --network postgres_client
 --restart-condition none ...`으로 실행하거나 `pg-*` 컨테이너 콘솔의 `psql`을 사용합니다.
 
 ## pgAdmin
