@@ -3,4 +3,3 @@
 tests/fixtures/multiarch/docker text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
-scrcpy/*.mjs text eol=lf
