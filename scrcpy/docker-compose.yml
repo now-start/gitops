@@ -14,7 +14,11 @@ services:
         if [ ! -e /data/config.json ]; then
           echo '{"allowedHosts":["scrcpy.nowstart.org"]}' > /data/config.json
         fi
+        node /reconnect.mjs &
         exec /app/start.sh
+    configs:
+      - source: reconnect_v1
+        target: /reconnect.mjs
     volumes:
       - data:/data
       - shared:/shared
@@ -46,6 +50,11 @@ services:
         - traefik.http.routers.scrcpy.service=scrcpy
         - traefik.http.routers.scrcpy.entrypoints=private
         - traefik.http.services.scrcpy.loadbalancer.server.port=8000
+
+# Swarm configs are immutable. Increment the suffix when changing the script.
+configs:
+  reconnect_v1:
+    file: ./reconnect.mjs
 
 networks:
   default:
