@@ -3,7 +3,9 @@
 하나의 이미지와 DB를 사용한다. 모든 인스턴스가 모든 업무와 외부 API를 제공하며 Eureka 이름은 `barosteel`이다.
 Spring Gateway discovery 라우팅을 쓰며 별도 Nginx·업무별 라우트·내부 HTTP 설정은 사용하지 않는다.
 
-Config Server의 `barosteel.yaml`에서 DB(`postgres_haproxy`의 `barosteel` DB)와 `barosteel.session.shared: true`를 제공한다.
+Config Server의 `barosteel.yaml`에서 DB(`postgres_haproxy`의 `barosteel` DB)와 `app.session.shared: true`를 제공한다.
+앱 통신은 `platform_default`, DB 접속은 `postgres_client`를 쓴다. 0.4.0부터 세션을 DB에 두어 인스턴스끼리 통신하지 않으므로
+망을 더 붙여도 앱 설정을 바꾸지 않는다.
 공유 세션·로그인 제한·업로드 파일은 동일 DB에 저장된다. 푸시는 DB 작업 선점과 lease를 사용한다.
 외부 발송 후 프로세스가 종료되는 경우 재전송 가능성이 있으므로 정확히 한 번 발송을 보장하지는 않는다.
 
