@@ -98,7 +98,7 @@ Docker 네트워크에서는 자동 검색이 제한될 수 있다. 재부팅 �
   앱 시작을 차단하지 않으며 완료 후에는 수동으로 해제한 연결을 복구하지 않는다.
 - `docker service logs scrcpy_scrcpy --since 5m`에서 `[reconnect]` 로그를 확인한다.
   기기의 주소나 무선 디버깅 포트가 바뀌면 웹에서 새 주소로 연결한다. 자동 스캔과 신규 페어링은 하지 않는다.
-- 스크립트 수정 시 Swarm config가 불변이므로 Compose의 `reconnect_v1` 이름과 참조를 함께 올린다.
+- 스크립트 수정 시 Swarm config가 불변이므로 Compose의 `reconnect_v2` 이름과 참조를 함께 올린다.
   로컬 테스트는 Node.js 24에서 `node --test scrcpy/reconnect.test.mjs`로 실행한다.
 
 ## 배치와 저장소
