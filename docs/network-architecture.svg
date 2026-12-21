@@ -51,11 +51,11 @@
 <text x="62" y="602" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#155eaa" font-weight="700">platform_default</text>
 <text x="62" y="634" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Gateway  ·  Grafana  ·  Config  ·  Eureka  ·  Admin</text>
 <text x="62" y="662" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Barosteel  ·  nyang-nyang-bot  ·  Coin  ·  Lotto</text>
-<text x="62" y="690" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">PostgreSQL 접속점  →  HAProxy :5432</text>
-<rect x="40" y="750" width="640" height="100" rx="14" fill="#fff" stroke="#cfdae5"/>
+<text x="62" y="690" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">앱 간 통신 전용  ·  DB 접속은 postgres_client</text>
+<rect x="40" y="750" width="640" height="118" rx="14" fill="#fff" stroke="#cfdae5"/>
 <text x="62" y="784" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#6b4298" font-weight="700">postgres_client  ·  내부망</text>
-<text x="62" y="816" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Bitwarden  ·  pgAdmin  →  HAProxy :5432</text>
-<path d="M680 648H726" fill="none" stroke="#536c84" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="62" y="816" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Barosteel  ·  nyang-nyang-bot  ·  Coin  ·  Grafana</text><text x="62" y="844" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="18" fill="#415b71" font-weight="400">Bitwarden  ·  pgAdmin  →  HAProxy :5432</text>
+
 <path d="M680 800H707V703H726" fill="none" stroke="#536c84" stroke-width="2.5" marker-end="url(#arrow)"/>
 <rect x="732" y="568" width="728" height="177" rx="14" fill="#f1eafb" stroke="#cfdae5"/>
 <text x="754" y="602" font-family="Malgun Gothic, Noto Sans CJK KR, sans-serif" font-size="22" fill="#6b4298" font-weight="700">postgres_backend  ·  내부망</text>
