@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "**/docker-compose.yml"
+      - "scrcpy/*.mjs"
       - ".github/workflows/validate-compose.yaml"
   push:
     branches: [main]
     paths:
       - "**/docker-compose.yml"
+      - "scrcpy/*.mjs"
       - ".github/workflows/validate-compose.yaml"
 
 permissions:
@@ -42,6 +44,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js for scrcpy
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test scrcpy startup reconnect
+        run: node --test scrcpy/reconnect.test.mjs
 
       - name: Render all Swarm stacks
         shell: bash
