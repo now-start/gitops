@@ -17,7 +17,7 @@ services:
         node /reconnect.mjs &
         exec /app/start.sh
     configs:
-      - source: reconnect_v1
+      - source: reconnect_v2
         target: /reconnect.mjs
     volumes:
       - data:/data
@@ -53,7 +53,7 @@ services:
 
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
-  reconnect_v1:
+  reconnect_v2:
     file: ./reconnect.mjs
 
 networks:
