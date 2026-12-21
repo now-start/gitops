@@ -256,9 +256,9 @@ services:
         exec haproxy -W -db -f /tmp/haproxy.cfg
     environment:
       TZ: Asia/Seoul
-    # DB로 들어가는 유일한 문. DB를 쓰는 서비스(client)와 DB 멤버(backend) 사이에만 붙는다.
-    # 두 망 모두 internal이라 바깥으로 나가지 않고, 앱 망(platform_default)에서는 DB에 닿지 않는다.
+    # DB로 들어가는 유일한 문. 앱(platform_default), 외부 손님(client), DB 멤버(backend)에 모두 붙는다.
     networks:
+      - default
       - client
       - backend
     healthcheck:
@@ -329,7 +329,7 @@ services:
         'OAUTH2_USERNAME_CLAIM': 'sub',
         'OAUTH2_CHALLENGE_METHOD': 'S256',
         'OAUTH2_RESPONSE_TYPE': 'code'}]
-    # DB는 client에서 haproxy로만 접속하고,
+    # 앱이 있는 platform_default에는 붙지 않는다. DB는 client에서 haproxy로만 접속하고,
     # SSO 메타데이터 조회 같은 외부 통신은 edge로 나간다.
     networks:
       - client
@@ -351,13 +351,17 @@ services:
         constraints:
           - node.role == manager
 
-# 모든 서비스가 networks를 명시하므로 스택 기본 망은 만들지 않는다.
+# 앱이 네트워크를 추가하지 않고 postgres_haproxy 이름으로 접속하도록
+# platform 스택이 만든 공통 overlay에 붙는다. 여기에는 haproxy만 붙고 etcd·pg 멤버는 붙지 않는다.
 networks:
+  default:
+    external: true
+    name: platform_default
   # pgAdmin 웹 화면만 edge에 연결한다. DB와 HAProxy는 내부 네트워크에 남는다.
   edge:
     external: true
     name: edge_public
-  # DB를 쓰는 서비스와 pgAdmin이 haproxy만 만나는 방. 새 앱이 DB를 쓰면 그 스택에서 이 망만 external로 붙인다.
+  # Spring 앱이 아닌 DB 손님(bitwarden, pgAdmin)이 haproxy만 만나는 방.
   # 다른 스택이 external로 쓰므로 이름을 고정한다. internal이라 이 망으로는 밖에 나가지 못한다.
   client:
     name: postgres_client
