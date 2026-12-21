@@ -127,7 +127,7 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
   서비스 스택만 배포합니다. 기존 와일드카드 터널을 사용하며 edge 재배포는 필요 없습니다.
   새 호스트의 로그인 복귀 경로는 상대 경로로 처리하며 도메인 전체를 리디렉션 허용 목록에 추가하지 않습니다.
 - `bitwarden`, `flame`처럼 서비스가 하나뿐인 스택은 스택 자체 네트워크 없이 `edge_public`을 기본 네트워크로 씁니다.
-  `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다.
+  `bitwarden`은 `postgres_haproxy`에 접속하려고 `postgres_client`도 연결합니다. `grafana`도 설정 DB 접속에 `postgres_client`를 씁니다.
 - 앱과 DB처럼 내부 통신이 있는 스택은 기본 네트워크를 유지하고, 공개할 서비스에만 `edge_public`을 추가합니다.
   DB 등 공개하지 않는 서비스는 `edge_public`에 연결하지 않습니다.
 

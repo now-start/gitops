@@ -37,6 +37,10 @@ services:
     healthcheck:
       <<: *healthcheck-defaults
       test: ["CMD", "/workspace/health-check"]
+    # Config·Eureka 같은 앱 통신은 platform_default로, DB는 postgres_client의 postgres_haproxy로 접속한다.
+    networks:
+      - default
+      - postgres
     deploy:
       <<: *deploy-defaults
       replicas: 1
@@ -50,3 +54,7 @@ networks:
   default:
     external: true
     name: platform_default
+  # postgres 스택이 만든 DB 손님용 internal overlay. postgres_haproxy 접속에만 쓴다.
+  postgres:
+    external: true
+    name: postgres_client

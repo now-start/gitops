@@ -1,8 +1,8 @@
 # postgres 스택: PostgreSQL 고가용성 클러스터
 
 Zalando Spilo 이미지(Patroni + PostgreSQL 18), etcd 3개, HAProxy, pgAdmin을 실행합니다.
-스택 이름은 `postgres`입니다. 앱 접속은 `platform_default`, pgAdmin 웹 공개는 `edge_public`을 사용하므로
-`platform`과 `edge` 스택을 먼저 배포합니다. DB 손님용 `postgres_client`와 DB 멤버용 `postgres_backend`는
+스택 이름은 `postgres`입니다. DB 접속은 이 스택이 만드는 `postgres_client`, pgAdmin 웹 공개는 `edge_public`을 사용합니다.
+HAProxy가 이전 중인 앱을 위해 `platform_default`에도 붙어 있으므로 `platform`과 `edge` 스택을 먼저 배포합니다. DB 손님용 `postgres_client`와 DB 멤버용 `postgres_backend`는
 이 스택이 만듭니다([네트워크](#네트워크)).
 `.env.example`의 필수 값을 Portainer 스택 환경 변수에 넣고 Git 연동 스택을 만들면
 추가 작업 없이 클러스터가 구성됩니다. 필수 값이 비어 있으면 배포가 거부됩니다.
@@ -25,13 +25,15 @@ HAProxy 말고는 멤버에 닿지 못하게 합니다.
 
 | 네트워크 | 만드는 곳 | 붙는 서비스 | 바깥 통신 |
 | --- | --- | --- | --- |
-| `platform_default` | `platform` 스택 | HAProxy | 가능 |
-| `postgres_client` | 이 스택 | HAProxy, pgAdmin, Spring이 아닌 DB 손님 | 불가(internal) |
+| `platform_default` | `platform` 스택 | HAProxy(`barosteel` 이전 전까지) | 가능 |
+| `postgres_client` | 이 스택 | HAProxy, pgAdmin, DB를 쓰는 서비스 | 불가(internal) |
 | `postgres_backend` | 이 스택 | HAProxy, etcd·pg 멤버 | 불가(internal) |
 | `edge_public` | `edge` 스택 | pgAdmin 웹 화면 | 가능 |
 
-- Spring 앱은 `platform_default`에서 `postgres_haproxy:5432`로 접속하므로 앱을 추가해도 네트워크를 고치지 않습니다.
-- Eureka에 등록하지 않는 서비스가 DB를 쓰면 `platform_default` 대신 `postgres_client`를 external로 연결합니다.
+- DB를 쓰는 서비스는 `postgres_client`를 external로 추가 연결하고 `postgres_haproxy:5432`로 접속합니다.
+  Config·Eureka 같은 앱 통신과 외부 통신은 원래 망을 그대로 씁니다. 현재 `bitwarden`, `grafana`, `chzzk`, `evergreen`의 coin이 연결합니다.
+- `barosteel`은 여러 망에 붙으면 주소 선택에 실패하는 Hazelcast 세션을 걷어 낸 0.4.0이 배포된 뒤 옮깁니다.
+  그때까지 HAProxy는 `platform_default`에도 남고, 두 망에 모두 붙은 서비스는 어느 쪽 주소로 접속해도 같은 HAProxy에 닿습니다.
   Portainer는 스택마다 따로 Git을 확인하므로, 이 스택이 망을 만드는 변경과 다른 스택이 그 망을 쓰는 변경은
   커밋을 나눠 이 스택이 먼저 배포되게 합니다.
 
@@ -72,8 +74,8 @@ patronictl -c /run/postgres.yml switchover --candidate pg-b --force
 
 ## 애플리케이션 접속
 
-애플리케이션은 `platform_default`에서 `postgres_haproxy:5432`로 접속합니다.
-Spring이 아닌 DB 손님은 `postgres_client`에서 같은 이름으로 접속합니다.
+애플리케이션은 `postgres_client`에서 `postgres_haproxy:5432`로 접속합니다.
+아직 옮기지 않은 `barosteel`은 `platform_default`에서 같은 이름으로 접속합니다.
 HAProxy는 매니저마다 하나씩 실행하고 Swarm VIP로 접근하며, 호스트 포트는 공개하지 않습니다.
 각 멤버의 Patroni `:8008/primary`가 HTTP 200인 경우에만 해당 DB의 5432 포트로 연결합니다.
 Docker DNS를 주기적으로 다시 조회하므로 멤버 재생성으로 IP가 바뀌어도 반영합니다.
