@@ -29,7 +29,7 @@ Traefik 관리 화면과 scrcpy용 SSO 인증(`oauth2-proxy`), Traefik 전용 Do
 - `platform`의 gateway와 `grafana`는 내부 통신용 `platform_default`를 유지하고 `edge_public`을 추가로 연결합니다.
   gateway는 HOSTNAME이 IPv4 두 개로 풀리므로 Config Server와 같은 대역의 주소를 골라 Hazelcast에
   사용하고 그 주소에만 바인딩합니다(platform 저장소 `docs/network-address-selection.md`).
-- Traefik은 `edge_public`, `edge_private`, `edge_socket`에만 연결합니다. 앱이 있는 `platform_default`와 DB 망(`postgres_client`·`postgres_backend`)에는 닿지 않고,
+- Traefik은 `edge_public`, `edge_private`, `edge_socket`에만 연결합니다. DB 등 `platform_default`의 내부 서비스에는 닿지 않고,
   `edge`는 다른 스택의 네트워크에 의존하지 않습니다.
 
 ## 처음 설정
