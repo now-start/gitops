@@ -40,7 +40,7 @@
 | `platform` | Config, Eureka, Admin, Gateway | `edge_public`. 공통 overlay `platform_default` 생성 | [platform](platform/README.md) |
 | `postgres` | Patroni 기반 PostgreSQL 18, HAProxy와 pgAdmin | `platform_default`, pgAdmin용 `edge_public`, 노드별 로컬 디스크. DB 전용 망 `postgres_client`·`postgres_backend` 생성 | [postgres](postgres/README.md) |
 | `grafana` | Grafana LGTM 기반 관측·모니터링 | `platform_default`, `edge_public`, `postgres_client`, PostgreSQL `grafana` DB, 텔레메트리는 노드 로컬 디스크 | [사전 준비](#swarm-사전-준비-사항) |
-| `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
+| `barosteel` | Barosteel 회원·견적·포인트 서비스 | `platform_default`, `postgres_client`, PostgreSQL `barosteel` DB(Config Server 설정) | [barosteel](barosteel/README.md) |
 | `chzzk` | nyang-nyang-bot | `platform_default`, `postgres_client`, PostgreSQL `nyang_nyang_bot` DB, Config Server의 Google 키 JSON | [chzzk](chzzk/README.md) |
 | `evergreen` | 로또·코인 서비스 | `platform_default`, coin만 `postgres_client`와 PostgreSQL `evergreen` DB | [evergreen](evergreen/README.md) |
 | `bitwarden` | Vaultwarden | `edge_public`, `postgres_client`, PostgreSQL `bitwarden` DB | [사전 준비](#swarm-사전-준비-사항) |
@@ -103,7 +103,7 @@ Git으로 추적하는 Compose 파일에 둡니다.
 - 모든 스택 소유 오버레이 네트워크는 MTU `1200`을 사용합니다. 변경된 스택을 재배포하기 전에 기존 네트워크를 다시 생성하세요.
 - `portainer`, `platform`, `postgres`, `grafana`, `bitwarden`, `flame`을 배포하기 전에 `edge` 스택이 생성한 `edge_public`이 존재해야 합니다.
 - `grafana`, `postgres`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `platform` 스택이 생성한 `platform_default`가 존재해야 합니다.
-- `bitwarden`, `grafana`, `chzzk`, `evergreen`을 배포하기 전에 `postgres` 스택이 생성한 `postgres_client`가 있어야 합니다.
+- `bitwarden`, `grafana`, `barosteel`, `chzzk`, `evergreen`을 배포하기 전에 `postgres` 스택이 생성한 `postgres_client`가 있어야 합니다.
   `bitwarden`은 `bitwarden` DB·롤도 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
 - `grafana`를 배포하기 전에 `postgres` 스택에 `grafana` DB와 롤이 있어야 합니다([DB 추가](postgres/README.md#애플리케이션-db-추가)).
   Grafana는 매니저에서 실행하며, 텔레메트리는 노드 로컬 볼륨에 있어 다른 노드로 옮겨 가면 새로 쌓입니다.
