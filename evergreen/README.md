@@ -1,6 +1,7 @@
 # evergreen 스택: 로또·코인 서비스
 
-`platform_default`에 연결되므로 `platform` 스택을 먼저 배포합니다.
+`platform_default`에 연결되므로 `platform` 스택을 먼저 배포합니다. DB를 쓰는 `coin`만 `postgres_client`에도 연결되므로
+`postgres` 스택도 먼저 있어야 합니다.
 
 ## coin
 
