@@ -43,7 +43,7 @@ x-service-defaults: &service-defaults
 services:
   config:
     <<: *service-defaults
-    image: ghcr.io/now-start/config:2.1.29
+    image: ghcr.io/now-start/config:2.1.30
     deploy:
       <<: *global-deploy-defaults
       resources:
