@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -27,48 +28,77 @@ function adb(...args) {
 }
 
 export function restore({ address, serial }, run = adb) {
-  // adb connect can exit successfully even when the connection failed.
   const online = run('devices').split('\n').some(line => line.trim() === address + '\tdevice');
-  if (!online) run('connect', address);
-  if (run('-s', address, 'get-state') !== 'device') return 'retry';
-  const actual = run('-s', address, 'shell', 'getprop', 'ro.serialno');
-  if (!actual) return 'retry';
-  if (actual === serial) return 'connected';
-  if (!online) run('disconnect', address);
-  return 'mismatch';
+  try {
+    if (!online) run('connect', address);
+    if (run('-s', address, 'get-state') !== 'device') throw Error('offline');
+    const actual = run('-s', address, 'shell', 'getprop', 'ro.serialno');
+    if (actual === serial) return 'connected';
+    if (!online) run('disconnect', address);
+    return actual ? 'mismatch' : 'retry';
+  } catch {
+    if (!online) {
+      try { run('disconnect', address); } catch { /* already gone */ }
+    }
+    return 'retry';
+  }
 }
 
-async function reconnect() {
-  const deadline = Date.now() + 120_000;
-  let pending;
-  let reason = 'waiting for application';
-  while (Date.now() < deadline) {
-    try {
-      if (!pending) {
-        const response = await fetch('http://127.0.0.1:8000/api/config', { signal: AbortSignal.timeout(3000) });
-        await response.body?.cancel();
-        if (!response.ok) throw new Error('API unavailable');
-        pending = new Set(savedDevices('/data/wsscrcpy.db'));
-        console.log('[reconnect] saved LAN devices:', pending.size);
-      }
-      for (const device of pending) {
-        if (Date.now() >= deadline) break;
-        try {
-          const status = restore(device);
-          if (status === 'retry') { reason = 'device offline'; continue; }
-          pending.delete(device);
-          console.log('[reconnect]', status);
-        } catch (error) {
-          reason = error.code || 'ADB unavailable';
+function advertisements() {
+  const path = '/discovery/lan.json';
+  try {
+    if (Date.now() - statSync(path).mtimeMs > 30000) return [];
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    return Array.isArray(data) ? data : [];
+  } catch { return []; }
+}
+
+export function monitor(run = adb, log = console.log) {
+  const known = new Map();
+  return (devices, entries) => {
+    const live = new Set(run('devices').split('\n')
+      .filter(line => line.endsWith('\tdevice')).map(line => line.split('\t')[0]));
+    for (const serial of known.keys()) {
+      if (!devices.some(d => d.serial === serial)) known.delete(serial);
+    }
+    for (const { serial, address } of devices) {
+      const previous = known.get(serial);
+      if (previous && live.has(previous)) continue;
+      const discovered = entries.filter(e => typeof e?.address === 'string' && lanEndpoint(e.address)
+        && e.address.split(':')[0] === address.split(':')[0]
+        && typeof e.instance === 'string' && e.instance.startsWith('adb-' + serial + '-')
+        && /^\w+$/.test(e.instance.slice(serial.length + 5))).map(e => e.address);
+      const targets = new Set([...discovered, previous, address].filter(Boolean));
+      let connected;
+      for (const target of targets) {
+        if (restore({ serial, address: target }, run) === 'connected') {
+          connected = target;
+          break;
         }
       }
-      if (!pending.size) return;
-    } catch (error) {
-      reason = error.code || error.name;
+      if (!known.has(serial) || previous !== connected || (previous && !live.has(previous))) {
+        log('[reconnect]', connected ? 'connected' : 'offline, retrying');
+      }
+      known.set(serial, connected);
     }
-    await sleep(5000);
-  }
-  console.warn('[reconnect] startup timeout', pending?.size ?? 'unknown', reason);
+  };
 }
 
-if (import.meta.main) await reconnect();
+if (import.meta.main) {
+  const tick = monitor();
+  let errorCode;
+  while (true) {
+    try {
+      const response = await fetch('http://127.0.0.1:8000/api/config', { signal: AbortSignal.timeout(3000) });
+      await response.body?.cancel();
+      if (!response.ok) throw Error('API unavailable');
+      tick(savedDevices('/data/wsscrcpy.db'), advertisements());
+      errorCode = undefined;
+    } catch (error) {
+      const code = error.code || error.name;
+      if (code !== errorCode) console.warn('[reconnect]', code);
+      errorCode = code;
+    }
+    await sleep(10000);
+  }
+}
