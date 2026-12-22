@@ -27,7 +27,7 @@ x-service-defaults: &service-defaults
 services:
   nyang-nyang-bot:
     <<: *service-defaults
-    image: ghcr.io/now-start/nyang-nyang-bot:6.0.4
+    image: ghcr.io/now-start/nyang-nyang-bot:6.0.5
     user: root
     environment:
       TZ: UTC
