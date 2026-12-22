@@ -98,9 +98,13 @@ Android 11 이상에서 개발자 옵션 → 무선 디버깅 → 페어링 코�
   mDNS 광고를 조회한다. 앱은 읽기 전용 공유 볼륨에서 최근 30초 이내의 결과를 읽고
   저장된 IP와 일련번호가 일치하는 새 포트를 먼저 시도한다. 광고가 없으면 마지막 주소를 사용한다.
   discovery에는 ADB 키와 앱 DB를 마운트하지 않는다.
+- discovery는 웹 서버를 실행하지 않으므로 상태 검사에서 `/discovery/lan.json`을 확인한다.
+  30초 이내에 갱신된 JSON 배열이면 기기가 없어도 정상이다. 파일이 없거나 오래됐거나
+  읽을 수 없으면 검사에 실패한다. 시작 유예 시간은 30초이며 15초 간격으로 3회 연속
+  실패하면 Swarm이 태스크를 교체한다.
 - `docker service logs scrcpy_scrcpy --since 5m`에서 `[reconnect]` 로그를 확인한다.
   IP 변경, 무선 디버깅 비활성화, 페어링 해제는 직접 확인한다. 포트 스캔과 신규 페어링은 하지 않는다.
-- 스크립트 수정 시 해당 Swarm config의 이름과 참조를 함께 올린다 (`reconnect_v3`, `discovery_v1`).
+- 스크립트 수정 시 해당 Swarm config의 이름과 참조를 함께 올린다 (`reconnect_v3`, `discovery_v2`).
   로컬 테스트는 Node.js 24에서 `node --test scrcpy/reconnect.test.mjs`로 실행한다.
 
 ## 배치와 저장소

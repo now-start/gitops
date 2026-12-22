@@ -59,12 +59,19 @@ services:
     command: []
     networks: [lan]
     configs:
-      - source: discovery_v1
+      - source: discovery_v2
         target: /discovery.mjs
     volumes:
       - discovery:/discovery
     read_only: true
     cap_drop: [ALL]
+    # The image probes the web API, but this task only publishes LAN snapshots.
+    healthcheck:
+      test: ["CMD", "node", "/discovery.mjs", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     deploy:
       replicas: 1
       placement:
@@ -76,7 +83,7 @@ services:
 
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
-  discovery_v1:
+  discovery_v2:
     file: ./discovery.mjs
   reconnect_v3:
     file: ./reconnect.mjs
