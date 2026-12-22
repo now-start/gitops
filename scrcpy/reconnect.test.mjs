@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { restore, savedDevices } from './reconnect.mjs';
+import { monitor, restore, savedDevices } from './reconnect.mjs';
+import { records } from './discovery.mjs';
 
 test('select only previously seen LAN endpoints with valid ports', t => {
   const dir = mkdtempSync(join(tmpdir(), 'scrcpy-test-'));
@@ -23,6 +24,51 @@ test('select only previously seen LAN endpoints with valid ports', t => {
 });
 
 const tablet = { serial: 'tablet', address: '192.168.1.2:42541' };
+
+test('follow compressed DNS names, accept only live ADB TLS connect SRV records', () => {
+  const packet = Buffer.concat([
+    Buffer.from('123484000001000100000000', 'hex'),
+    Buffer.from('\x10_adb-tls-connect\x04_tcp\x05local\0\0\x0c\0\x01\x0eadb-tablet-abc', 'latin1'),
+    Buffer.from('c00c002100010000000a000900000000a62d00c00c', 'hex'),
+  ]);
+  assert.deepEqual(records(packet, 0x1234), [{ instance: 'adb-tablet-abc', port: 42541 }]);
+  assert.deepEqual(records(packet, 1), []);
+  assert.deepEqual(records(packet.subarray(0, -1), 0x1234), []);
+  packet[packet.length - 12] = 0;
+  assert.deepEqual(records(packet, 0x1234), []);
+});
+
+test('retry through long outages, change ports, ignore unrelated advertisements and forget removed rows', () => {
+  let online, available;
+  const attempts = [];
+  const tick = monitor((cmd, addr, action) => {
+    if (cmd === 'devices') return online ? online + '\tdevice' : '';
+    if (cmd === 'connect') {
+      attempts.push(addr);
+      if (addr === available) online = addr;
+    }
+    if (cmd === '-s' && action === 'get-state') return online === addr ? 'device' : 'offline';
+    if (cmd === '-s' && action === 'shell') return tablet.serial;
+  }, () => {});
+  available = tablet.address;
+  tick([tablet], []);
+  tick([tablet], []);
+  assert.deepEqual(attempts, [tablet.address]);
+  online = available = undefined;
+  for (let i = 0; i < 30; i++) tick([tablet], []);
+  available = '192.168.1.2:41234';
+  const instance = 'adb-tablet-abc';
+  tick([tablet], [
+    { instance, address: '192.168.1.3:41234' },
+    { instance: 'adb-other-abc', address: '192.168.1.2:1234' },
+    { instance, address: available },
+  ]);
+  assert.equal(online, available);
+  assert.equal(attempts.length, 32);
+  online = undefined;
+  tick([], []);
+  assert.equal(attempts.length, 32);
+});
 
 test('check state after connect and do not disturb a live connection', () => {
   let online = false;

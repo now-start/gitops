@@ -17,11 +17,12 @@ services:
         node /reconnect.mjs &
         exec /app/start.sh
     configs:
-      - source: reconnect_v2
+      - source: reconnect_v3
         target: /reconnect.mjs
     volumes:
       - data:/data
       - shared:/shared
+      - discovery:/discovery:ro
     deploy:
       replicas: 1
       placement:
@@ -51,17 +52,45 @@ services:
         - traefik.http.routers.scrcpy.entrypoints=private
         - traefik.http.services.scrcpy.loadbalancer.server.port=8000
 
+  # Multicast stays on the LAN. This task has no ADB keys, database or web listener.
+  discovery:
+    image: bilbospocketses/ws-scrcpy-web:0.5.13
+    entrypoint: ["node", "/discovery.mjs"]
+    command: []
+    networks: [lan]
+    configs:
+      - source: discovery_v1
+        target: /discovery.mjs
+    volumes:
+      - discovery:/discovery
+    read_only: true
+    cap_drop: [ALL]
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+          - node.hostname == NOW_START
+      labels:
+        - traefik.enable=false
+
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
-  reconnect_v2:
+  discovery_v1:
+    file: ./discovery.mjs
+  reconnect_v3:
     file: ./reconnect.mjs
 
 networks:
+  lan:
+    external: true
+    name: host
   default:
     external: true
     name: edge_private
 
 volumes:
+  discovery:
   data:
   shared:
     driver: local
