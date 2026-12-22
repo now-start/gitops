@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { monitor, restore, savedDevices } from './reconnect.mjs';
-import { records } from './discovery.mjs';
+import { healthySnapshot, records } from './discovery.mjs';
+
+test('discovery requires a fresh JSON array, even with no devices on the LAN', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'discovery-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, 'lan.json');
+  assert.equal(healthySnapshot(path), false);
+  for (const data of ['[', '{}', 'null']) {
+    writeFileSync(path, data);
+    assert.equal(healthySnapshot(path), false);
+  }
+  for (const data of ['[]', '[{"instance":"adb-tablet-abc","address":"192.168.1.2:42541"}]']) {
+    writeFileSync(path, data);
+    assert.equal(healthySnapshot(path), true);
+  }
+  const stale = new Date(Date.now() - 31000);
+  utimesSync(path, stale, stale);
+  assert.equal(healthySnapshot(path), false);
+});
 
 test('select only previously seen LAN endpoints with valid ports', t => {
   const dir = mkdtempSync(join(tmpdir(), 'scrcpy-test-'));

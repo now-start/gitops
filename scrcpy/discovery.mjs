@@ -1,10 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { createSocket } from 'node:dgram';
-import { renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const service = '_adb-tls-connect._tcp.local';
 const question = Buffer.from('\x10_adb-tls-connect\x04_tcp\x05local\0\0\x0c\0\x01', 'latin1');
+const snapshot = '/discovery/lan.json';
+
+// Match the freshness window used by reconnect.mjs. An empty LAN is valid.
+export function healthySnapshot(path = snapshot) {
+  try {
+    const { mtimeMs } = statSync(path);
+    return Date.now() - mtimeMs <= 30000 && Array.isArray(JSON.parse(readFileSync(path, 'utf8')));
+  } catch { return false; }
+}
 
 // Follow compressed DNS labels with bounded work, retaining the original end offset.
 function name(packet, offset) {
@@ -70,10 +79,11 @@ async function discover() {
     socket.close();
   }
   writeFileSync('/discovery/next', JSON.stringify([...entries.values()]), { mode: 0o644 });
-  renameSync('/discovery/next', '/discovery/lan.json');
+  renameSync('/discovery/next', snapshot);
 }
 
 if (import.meta.main) {
+  if (process.argv[2] === '--healthcheck') process.exit(healthySnapshot() ? 0 : 1);
   while (true) {
     await discover();
     await sleep(8000);
