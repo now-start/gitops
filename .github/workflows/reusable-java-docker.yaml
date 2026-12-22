@@ -158,7 +158,21 @@ jobs:
               (.[0].Config.Labels["io.buildpacks.lifecycle.metadata"] | fromjson |
                 any(.buildpacks[]; .key == "paketo-buildpacks/health-checker"))'
           docker run --rm --entrypoint /cnb/lifecycle/launcher "$ARCH_IMAGE" -- java -version
-          docker push "$ARCH_IMAGE"
+          # GHCR can reject the manifest with "unknown blob" just after layer uploads.
+          # Retry only the same validated staging image, never the release tag.
+          for attempt in 1 2 3; do
+            if push_output=$(docker push "$ARCH_IMAGE" 2>&1); then
+              printf '%s\n' "$push_output"
+              break
+            else
+              push_status=$?
+            fi
+            printf '%s\n' "$push_output" >&2
+            if [[ "$attempt" == 3 ]] || ! grep -qix 'unknown blob' <<< "$push_output"; then
+              exit "$push_status"
+            fi
+            sleep "$((attempt * 10))"
+          done
 
   publish:
     needs: docker
