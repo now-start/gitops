@@ -27,7 +27,7 @@ x-service-defaults: &service-defaults
 services:
   barosteel:
     <<: *service-defaults
-    image: ghcr.io/now-start/barosteel:0.4.0
+    image: ghcr.io/now-start/barosteel:0.4.1
     user: root
     environment:
       TZ: UTC
