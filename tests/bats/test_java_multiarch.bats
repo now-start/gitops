@@ -209,3 +209,47 @@ exit 42
   [ "$status" -ne 0 ]
   ! grep -q '^push ' "$MOCK_LOG"
 }
+
+mock_push_error() {
+  export PUSH_ERROR="$1" FAIL_COUNT="$2"
+  export DOCKER_FIXTURE="$BATS_TEST_DIRNAME/../fixtures/multiarch/docker"
+  cat > "$BATS_TEST_TMPDIR/docker" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+if [[ "$1" == push ]]; then
+  echo "$2" >> attempts
+  if (( $(wc -l < attempts) <= FAIL_COUNT )); then
+    echo "$PUSH_ERROR" >&2
+    exit 17
+  fi
+fi
+exec "$DOCKER_FIXTURE" "$@"
+MOCK
+  printf '#!/usr/bin/env bash\necho "$1" >> delays\n' > "$BATS_TEST_TMPDIR/sleep"
+  chmod +x "$BATS_TEST_TMPDIR/docker" "$BATS_TEST_TMPDIR/sleep"
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+}
+
+@test "unknown blob retries only the same staging image" {
+  mock_push_error 'unknown blob' 2
+  build
+  [ "$status" -eq 0 ]
+  [ "$(grep -cFx 'ghcr.io/example/app:build-0123456789abcdef-arm64' attempts)" -eq 3 ]
+  [ "$(cat delays)" = $'10\n20' ]
+}
+
+@test "persistent unknown blob fails after three pushes" {
+  mock_push_error 'unknown blob' 3
+  build
+  [ "$status" -eq 17 ]
+  [ "$(wc -l < attempts)" -eq 3 ]
+  [ "$(wc -l < delays)" -eq 2 ]
+}
+
+@test "push permission errors are not retried" {
+  mock_push_error 'denied' 1
+  build
+  [ "$status" -eq 17 ]
+  [ "$(wc -l < attempts)" -eq 1 ]
+  [ ! -e delays ]
+}
