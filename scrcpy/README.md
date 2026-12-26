@@ -49,7 +49,7 @@ NFS 경로가 모두 달라진다. 먼저 아래 배포 절차의 SSO 콜백을 
    NOW_START에서 `100.100.1.1`의 NFSv4 공유와 태블릿의
    무선 ADB 포트에 접근할 수 있어야 한다. 최초 ADB 다운로드에는 인터넷 연결도 필요하다.
 4. Portainer에서 스택 이름 scrcpy, 경로 scrcpy/docker-compose.yml을 지정한다.
-   NOW_START 매니저에만 복제본 하나를 실행한다. 별도 환경 변수와 노드 라벨은 필요 없다.
+   웹과 무선 탐색은 NOW_START, USB 릴레이는 Backup에서 한 개씩 실행한다. 추가 환경 변수와 노드 라벨은 필요 없다.
 5. https://scrcpy.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
    Synology administrators 그룹만 접근할 수 있는지 확인한다.
 
@@ -81,11 +81,16 @@ Synology SSO는 Traefik 접근을 제어한다. 앱 자체 로그인까지 활�
 
 5. 앱 로그인 후 설정을 열 수 있는지 확인한다. 기존 계정이 있는 DB에서는 다시 초기화하지 않는다.
 
+## USB 연결
+
+[Backup USB 에이전트 설치 및 점검](usb/README.md)을 한 번 완료한다. 이후 데이터 케이블로 Backup에 폰을 꽂고 최초 USB 디버깅을 승인하면 기존 웹에 자동으로 표시된다. 웹에서 IP 주소를 입력할 필요가 없다.
+
 ## 무선 연결
 
 Android 11 이상에서 개발자 옵션 → 무선 디버깅 → 페어링 코드로 기기 페어링을 연다.
 웹에서 태블릿의 IP, 페어링 포트와 코드를 입력해 페어링한다.
 연결할 때는 무선 디버깅 기본 화면의 연결 포트를 사용한다.
+
 ### 실행 중 자동 재연결
 
 앱 API가 준비되면 `reconnect.mjs`가 로컬 DB를 읽기 전용으로 열어 이전에 확인한 기기의
@@ -105,11 +110,11 @@ Android 11 이상에서 개발자 옵션 → 무선 디버깅 → 페어링 코�
 - `docker service logs scrcpy_scrcpy --since 5m`에서 `[reconnect]` 로그를 확인한다.
   IP 변경, 무선 디버깅 비활성화, 페어링 해제는 직접 확인한다. 포트 스캔과 신규 페어링은 하지 않는다.
 - 스크립트 수정 시 해당 Swarm config의 이름과 참조를 함께 올린다 (`reconnect_v3`, `discovery_v2`).
-  로컬 테스트는 Node.js 24에서 `node --test scrcpy/reconnect.test.mjs`로 실행한다.
+  로컬 테스트는 Node.js 24 이상에서 `node --test --test-concurrency=1 scrcpy/*.test.mjs`와 `python3 -B -m unittest discover -s scrcpy/usb`로 실행한다.
 
 ## 배치와 저장소
 
-- 태블릿과 같은 LAN에 있는 NOW_START 매니저에만 배치한다. 노드가 중단되면 다른 노드로 자동 이전하지 않는다.
+- 웹과 무선 탐색 서비스는 태블릿과 같은 LAN에 있는 NOW_START 매니저에 배치한다. USB 릴레이는 Backup에 배치한다. 노드가 중단되면 다른 노드로 자동 이전하지 않는다.
 - `/shared/.android`에는 NAS의 NFS 볼륨으로 ADB 키를 유지한다.
 - `/data`는 NOW_START의 로컬 볼륨이다. 앱이 사용하는 [SQLite WAL](https://sqlite.org/wal.html)은
   네트워크 파일시스템을 지원하지 않는다. 앱 계정과 기기 설정은 이 로컬 볼륨에 저장한다.
