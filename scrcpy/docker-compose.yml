@@ -15,8 +15,12 @@ services:
           echo '{"allowedHosts":["scrcpy.nowstart.org"]}' > /data/config.json
         fi
         node /reconnect.mjs &
+        node /usb.mjs monitor &
         exec /app/start.sh
+    networks: [default, usb_link]
     configs:
+      - source: usb_v1
+        target: /usb.mjs
       - source: reconnect_v3
         target: /reconnect.mjs
     volumes:
@@ -81,14 +85,50 @@ services:
       labels:
         - traefik.enable=false
 
+  # Only the web daemon can reach this listener. The Backup host's standalone
+  # USB agent has no IP network, and neither service receives a Docker socket.
+  usb-relay:
+    image: bilbospocketses/ws-scrcpy-web:0.5.13
+    entrypoint: ["node", "/usb.mjs", "relay"]
+    command: []
+    user: "1000:1000"
+    networks: [usb_link]
+    configs:
+      - source: usb_v1
+        target: /usb.mjs
+    volumes:
+      - usb_run:/run/usb:ro
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "node", "/usb.mjs", "check"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.hostname == Backup
+      labels:
+        - traefik.enable=false
+
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
+  usb_v1:
+    file: ./usb.mjs
   discovery_v2:
     file: ./discovery.mjs
   reconnect_v3:
     file: ./reconnect.mjs
 
 networks:
+  usb_link:
+    driver: overlay
+    internal: true
+    driver_opts:
+      com.docker.network.driver.mtu: "1200"
   lan:
     external: true
     name: host
@@ -97,6 +137,7 @@ networks:
     name: edge_private
 
 volumes:
+  usb_run:
   discovery:
   data:
   shared:

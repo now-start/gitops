@@ -5,12 +5,14 @@ on:
     paths:
       - "**/docker-compose.yml"
       - "scrcpy/*.mjs"
+      - "scrcpy/usb/**"
       - ".github/workflows/validate-compose.yaml"
   push:
     branches: [main]
     paths:
       - "**/docker-compose.yml"
       - "scrcpy/*.mjs"
+      - "scrcpy/usb/**"
       - ".github/workflows/validate-compose.yaml"
 
 permissions:
@@ -51,8 +53,11 @@ jobs:
           node-version: '26'
           package-manager-cache: false
 
-      - name: Test scrcpy startup reconnect
-        run: node --test scrcpy/reconnect.test.mjs
+      - name: Test scrcpy wireless and USB transports
+        run: |
+          node --test --test-concurrency=1 scrcpy/*.test.mjs
+          python3 -B -m unittest discover -s scrcpy/usb
+          sh -n scrcpy/usb/install.sh
 
       - name: Render all Swarm stacks
         shell: bash
