@@ -94,8 +94,16 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
 쿠키는 HTTPS 전용·HttpOnly이며, 호스트마다 별도로 발급되고 1시간 후 만료됩니다.
 쿠키 키 교체 시 기존 세션도 무효화됩니다.
 
+같은 호스트에서 탭을 여러 개 열거나 로그인 도중 다른 요청이 들어오면 각 요청이 별도의
+로그인을 시작할 수 있습니다. PKCE 검증값이 서로 덮이지 않도록
+[요청별 CSRF 쿠키](https://oauth2-proxy.github.io/oauth2-proxy/configuration/overview/#cookie-options)를
+사용합니다. 새 로그인을 시작할 때 기존 임시 쿠키가 5개를 넘으면 오래된 것부터 정리합니다.
+세션 쿠키 이름은 `__Host-traefik_sso`로 유지합니다.
+
 배포 후 로그아웃 상태에서 `/dashboard/`와 `/api/overview`가 HTTPS SSO로 이동하는지,
 관리자 로그인은 성공하고 비관리자는 거부되는지 확인합니다.
+scrcpy는 같은 브라우저의 두 탭에서 로그아웃 상태로 각각 로그인 화면을 연 뒤 먼저 연 탭에서
+로그인합니다. `/oauth2/callback`에서 500 없이 원래 화면으로 돌아오는지 확인합니다.
 
 ## 새 서비스 공개하기
 
