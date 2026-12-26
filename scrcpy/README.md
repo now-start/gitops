@@ -2,8 +2,8 @@
 
 [ws-scrcpy-web](https://github.com/bilbospocketses/ws-scrcpy-web) 공개 이미지를 사용한다.
 edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 ForwardAuth를 적용한다.
-로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. 앱은 관리 서비스용 edge_private 네트워크에만
-연결하며 호스트에 포트를 게시하지 않는다.
+로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. Traefik은 `edge_private`를 통해 웹에 접근한다.
+웹은 USB 중계기와 통신하기 위해 전용 내부망 `scrcpy_usb_link`에도 연결한다. 호스트에 포트를 게시하지 않는다.
 
 ## 같은 스택에서 서비스 키만 변경하는 경우
 
@@ -52,6 +52,8 @@ NFS 경로가 모두 달라진다. 먼저 아래 배포 절차의 SSO 콜백을 
    웹과 무선 탐색은 NOW_START, USB 릴레이는 Backup에서 한 개씩 실행한다. 추가 환경 변수와 노드 라벨은 필요 없다.
 5. https://scrcpy.nowstart.org 와 대시보드에서 각각 로그아웃 상태로 SSO 리디렉션을 확인한다.
    Synology administrators 그룹만 접근할 수 있는지 확인한다.
+6. USB를 사용하려면 Backup에서 [호스트 에이전트 설치](usb/README.md#초기-설치와-점검)를 한 번 실행한다.
+   스택이 정상이어도 에이전트가 없으면 USB 기기를 감지할 수 없다.
 
 ## 앱 관리자 최초 설정
 
@@ -109,7 +111,7 @@ Android 11 이상에서 개발자 옵션 → 무선 디버깅 → 페어링 코�
   실패하면 Swarm이 태스크를 교체한다.
 - `docker service logs scrcpy_scrcpy --since 5m`에서 `[reconnect]` 로그를 확인한다.
   IP 변경, 무선 디버깅 비활성화, 페어링 해제는 직접 확인한다. 포트 스캔과 신규 페어링은 하지 않는다.
-- 스크립트 수정 시 해당 Swarm config의 이름과 참조를 함께 올린다 (`reconnect_v3`, `discovery_v2`).
+- 스크립트 수정 시 해당 Swarm config의 이름과 참조를 함께 올린다 (`reconnect_v3`, `discovery_v2`, `usb_v1`).
   로컬 테스트는 Node.js 24 이상에서 `node --test --test-concurrency=1 scrcpy/*.test.mjs`와 `python3 -B -m unittest discover -s scrcpy/usb`로 실행한다.
 
 ## 배치와 저장소

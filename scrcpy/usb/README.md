@@ -1,6 +1,6 @@
 # Backup의 USB 연결
 
-Backup에 데이터 케이블로 폰을 연결하고 **개발자 옵션 → USB 디버깅**을 켠다. 폰을 잠금 해제하고 해당 서버의 디버깅 연결인지 확인한 후 허용한다. 신뢰하는 전용 폰이라면 항상 허용을 선택할 수 있다. 승인하지 않은 기기를 강제로 연결하지 않는다.
+Backup에 데이터 케이블로 폰을 연결하고 [개발자 옵션 → USB 디버깅](https://developer.android.com/tools/adb?hl=ko#Enabling)을 켠다. 폰을 잠금 해제하고 해당 서버의 디버깅 연결인지 확인한 후 허용한다. 신뢰하는 전용 폰이라면 항상 허용을 선택할 수 있다. 승인하지 않은 기기를 강제로 연결하지 않는다.
 
 [기존 웹](https://scrcpy.nowstart.org)에 로그인하면 보통 두 번의 5초 조회 주기 안에 기기가 나타난다. 새 IP 입력, 무선 디버깅 페어링과 휴대폰의 TCP 디버깅 포트가 필요 없다. 물리적인 USB 연결은 계속 자동 연결 대상이다. 중지하려면 케이블을 분리하거나 폰의 USB 디버깅을 끈다.
 
@@ -40,9 +40,11 @@ sudo docker service ls --filter name=scrcpy_
 sudo docker inspect -f '{{.State.Health.Status}}' scrcpy-usb-backup
 relay=$(sudo docker ps -q --filter label=com.docker.swarm.service.name=scrcpy_usb-relay)
 sudo docker exec "$relay" node /usb.mjs status
-sudo docker service logs --since 10m scrcpy_scrcpy 2>&1 | grep '\[usb\]'
+web=$(sudo docker service ps --filter desired-state=running --no-trunc -q scrcpy_scrcpy | head -1)
+sudo docker service logs --raw "$web" 2>&1 | grep '\[usb\]' | tail -1
 ```
 
+- 웹 로그는 상태가 바뀔 때만 기록된다. 현재 실행 중인 웹 태스크의 마지막 USB 로그와 중계기의 실시간 응답을 함께 확인한다.
 - `status`가 `attached=0`이면 소켓을 통해 연결했고 현재 인식한 USB 디버깅 인터페이스가 없다. 릴레이의 자체 상태 검사는 리스너만 확인하므로 이 명령과 구분한다.
 - `relay unavailable`이면 호스트 컨테이너, 볼륨 이름, 소켓 권한과 전용 오버레이를 확인한다. 세 번 연속 실패하면 USB 연결만 정리하고 이후 다시 시도한다. 이 경로가 없어도 기존 무선 연결은 계속 관리한다.
 - `authorization`은 승인 대기, `ready`는 ADB 연결 상태다. `ready` 상태에서도 웹 영상과 제어는 기기에서 별도로 확인한다. `EBUSY`는 다른 프로세스가 장치를 사용하는 경우다. 자동으로 강제 점유하지 않는다.
