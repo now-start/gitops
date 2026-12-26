@@ -143,6 +143,9 @@ services:
       - --cookie-secure=true
       - --cookie-httponly=true
       - --cookie-samesite=lax
+      # 동시 로그인 요청이 서로의 PKCE 검증값을 덮어쓰지 않도록 임시 쿠키를 분리한다.
+      - --cookie-csrf-per-request=true
+      - --cookie-csrf-per-request-limit=5
       - --cookie-expire=1h
       - --request-logging=false
     environment:
