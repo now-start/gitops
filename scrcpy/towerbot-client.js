@@ -6,7 +6,7 @@
   const selector = '#devices #goog_device_list .device.active';
   const phases = {
     downloading: '설치 파일을 내려받고 있습니다.',
-    waiting: '이번 판이 끝나고 기록이 저장되기를 기다립니다.',
+    waiting: '이번 판 종료와 기록 저장을 기다립니다. 최대 6시간까지 기다립니다.',
     installing: '태블릿에 설치하고 있습니다.',
     verifying: '설치 버전과 전투 기록을 확인하고 있습니다.',
     resuming: '자동 전투 재개를 확인하고 있습니다.',
@@ -155,7 +155,7 @@
       } catch (error) {
         job = undefined; // Recover through check, never retry an install on a lost response.
         message = error instanceof UpdateError ? error.message :
-          '서버와 연결할 수 없습니다. 다시 눌러 진행 상태를 확인해 주세요.';
+          '연결을 확인해 주세요. 새로고침 후 같은 계정으로 로그인하고 타워봇 업데이트를 누르면 진행 상태를 확인할 수 있습니다.';
       } finally {
         pending = undefined;
         draw(message);
