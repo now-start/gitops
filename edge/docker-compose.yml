@@ -106,7 +106,11 @@ services:
         - traefik.http.routers.private-ingress.rule=Host(`traefik.nowstart.org`)
         - traefik.http.routers.private-ingress.priority=90
         - traefik.http.routers.private-ingress.service=private-ingress
-        - traefik.http.middlewares.private-auth.forwardauth.address=http://oauth2-proxy:4180/
+        # Use the same Swarm task list as the login callback without a Docker DNS lookup.
+        - traefik.http.routers.private-auth-check.entrypoints=authcheck
+        - traefik.http.routers.private-auth-check.rule=Path(`/`)
+        - traefik.http.routers.private-auth-check.service=traefik-sso@swarm
+        - traefik.http.middlewares.private-auth.forwardauth.address=http://127.0.0.1:4180/
         - traefik.http.middlewares.private-auth.forwardauth.trustForwardHeader=true
         - traefik.http.middlewares.private-auth.forwardauth.addAuthCookiesToResponse=__Host-traefik_sso
         - traefik.http.services.private-ingress.loadbalancer.server.port=8081

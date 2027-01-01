@@ -72,6 +72,14 @@ Traefik 관리 화면과 API, scrcpy은 `oauth2-proxy`의 ForwardAuth로 Synolog
 2. 각 스택의 진입 라우터(우선순위 90)는 나머지 관리 요청의 Host를 유지해 Traefik의 `private` 진입점(8081)으로 전달합니다.
 3. `private`은 모든 연결 라우터에 `private-auth@swarm`을 적용합니다. 인증에 실패하거나
    OAuth2 Proxy가 응답하지 않으면 백엔드로 전달하지 않습니다. 8081은 호스트에 게시하지 않습니다.
+4. ForwardAuth의 GET 요청은 같은 Traefik 컨테이너의 `authcheck` 진입점(`127.0.0.1:4180`)에서
+   `private-auth-check` 라우터를 거쳐 기존 `traefik-sso@swarm`으로 갑니다.
+   로그인 콜백과 같은 Swarm 태스크 목록을 사용하므로 매 요청에서 `oauth2-proxy` 이름을 따로 조회하지 않습니다.
+   이 진입점은 루프백 연결의 전달 헤더만 신뢰합니다. `web`과 `private`의 접근 정책은 유지합니다.
+
+이미 운영 중인 스택에서는 모든 매니저의 Traefik이 `authcheck`로 시작된 뒤 ForwardAuth 주소를 전환합니다.
+되돌릴 때는 먼저 인증 라우터와 ForwardAuth 주소를 함께 이전 설정으로 복구합니다.
+인증을 요청하는 태스크가 남아 있을 때 진입점을 제거하면 로그인할 수 없습니다.
 
 일반 서비스는 기본 진입점 `web`을 사용하며 이 인증을 거치지 않습니다.
 
@@ -104,6 +112,8 @@ Synology는 `email_verified`를 제공하지 않아 이메일 검증 여부 검�
 관리자 로그인은 성공하고 비관리자는 거부되는지 확인합니다.
 scrcpy는 같은 브라우저의 두 탭에서 로그아웃 상태로 각각 로그인 화면을 연 뒤 먼저 연 탭에서
 로그인합니다. `/oauth2/callback`에서 500 없이 원래 화면으로 돌아오는지 확인합니다.
+쿠키 없이 scrcpy 홈에 접근하면 로그인 화면으로 이동하고, `/_towerbot/access`에
+`Accept: application/json`을 보내면 401을 받아야 합니다. 빈 500 응답은 정상적인 인증 거부가 아닙니다.
 
 ## 새 서비스 공개하기
 
