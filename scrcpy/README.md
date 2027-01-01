@@ -5,6 +5,14 @@ edge의 `private` 진입점이 웹, API, WebSocket 연결 요청에 공통 Forwa
 로그인 경로 /oauth2/는 OAuth2 Proxy가 처리한다. Traefik은 `edge_private`를 통해 웹에 접근한다.
 웹은 USB 중계기와 통신하기 위해 전용 내부망 `scrcpy_usb_link`에도 연결한다. 호스트에 포트를 게시하지 않는다.
 
+## 웹 시작과 영상 진단
+
+이미지가 앱 계정으로 전환한 후 [start-web.sh](start-web.sh)가 공유 ADB 경로를 확인하고, 최초 접속 설정과 로컬 로그 경로를 준비한다. 스크립트를 변경하면 스택의 `start_web_vN` 번호도 올린다.
+
+0.5.13은 기존 볼륨에 `/data/logs`를 만들 때 소유자가 root로 남을 수 있다. 앱이 쓸 수 없는 빈 디렉터리만 같은 위치에 다시 만든다. 파일이 있으면 보존하고 경고 후 기동한다. 심볼릭 링크는 교체하지 않는다.
+
+검은 화면이 나타나면 스트림을 닫은 뒤 웹 컨테이너에서 `grep 'stream summary after' /data/logs/ws-scrcpy-web.log | tail -3`으로 첫 설정 패킷과 키프레임의 도착 시각을 확인한다. 둘 다 수신했다면 브라우저의 디코딩 결과도 대조한다. 기기 식별 정보가 포함될 수 있는 원본 로그는 공유하지 않는다.
+
 ## 태블릿에서 타워봇 업데이트
 
 1. [scrcpy 웹](https://scrcpy.nowstart.org/)에서 관리자 계정으로 로그인한다. 새 기기라면 Android 무선 디버깅에서 이 서버와 먼저 페어링하고 연결한다.

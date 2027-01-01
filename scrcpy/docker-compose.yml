@@ -1,25 +1,11 @@
 services:
   scrcpy:
     image: bilbospocketses/ws-scrcpy-web:0.5.13
-    # Initialize the reverse-proxy hostname once. Keep settings editable by the app.
-    command:
-      - /bin/sh
-      - -ec
-      - |
-        # Share the ADB identity only. SQLite WAL stays on local /data.
-        export HOME=/shared
-        umask 077
-        mkdir -p /shared/.android
-        test -w /shared/.android
-        if [ ! -e /data/config.json ]; then
-          echo '{"allowedHosts":["scrcpy.nowstart.org"]}' > /data/config.json
-        fi
-        node /reconnect.mjs &
-        node /usb.mjs monitor &
-        node /towerbot.mjs &
-        exec /app/start.sh
+    command: ["/bin/sh", "/start-web.sh"]
     networks: [default, usb_link]
     configs:
+      - source: start_web_v1
+        target: /start-web.sh
       - source: usb_v1
         target: /usb.mjs
       - source: reconnect_v4
@@ -142,6 +128,8 @@ services:
 
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
+  start_web_v1:
+    file: ./start-web.sh
   usb_v1:
     file: ./usb.mjs
   discovery_v2:
