@@ -10,7 +10,10 @@ const other = '192.168.4.13:40000';
 const origin = 'https://scrcpy.nowstart.org';
 const installed = { udid: device, serial: 'fixture', transport: '7', version: '1.6.32', code: 71, sha256: 'a'.repeat(64) };
 const published = { version: '1.6.33', code: 72, sha256: 'b'.repeat(64), size: 900 };
-const admin = 'owner1';
+const admin = { account: 'owner1', session: 'login-1' };
+const renewed = { ...admin, session: 'login-2' };
+const guest = { account: 'owner2', session: 'login-3' };
+const external = { status: 200, body: JSON.stringify({ user: 'member', groups: ['administrators'] }) };
 const cookie = '__Host-traefik_sso=test; ws_scrcpy_token=fixture; unrelated=other';
 const local = { authEnabled: false, user: { username: 'user', role: 'admin' } };
 
@@ -18,15 +21,18 @@ test('checks SSO and scrcpy instance, partitioning cookies for each service', as
   const calls = [];
   const read = async (...args) => {
     calls.push(args);
-    return args[1] === 80 ? { status: 202 } : { status: 200, body: JSON.stringify(local) };
+    return args[1] === 80 ? external : { status: 200, body: JSON.stringify(local) };
   };
   const owner = await authorize(cookie, read);
-  assert.match(owner, /^[a-f0-9]{64}$/);
+  assert.match(owner.account, /^[a-f0-9]{64}$/);
   assert.deepEqual(calls, [
-    ['edge_traefik', 80, '/oauth2/auth', '__Host-traefik_sso=test'],
+    ['edge_traefik', 80, '/oauth2/userinfo', '__Host-traefik_sso=test'],
     ['127.0.0.1', 8000, '/api/auth/me', 'ws_scrcpy_token=fixture'],
   ]);
-  assert.notEqual(await authorize(cookie.replace('test', 'next'), read), owner);
+  const login = await authorize(cookie.replace('test', 'next'), read);
+  assert.equal(login.account, owner.account);
+  assert.notEqual(login.session, owner.session);
+  assert.doesNotMatch(JSON.stringify(login), /member|fixture|next/);
 });
 
 test('never assumes admin on missing credentials, redirects, failed services or local user role', async () => {
@@ -39,12 +45,28 @@ test('never assumes admin on missing credentials, redirects, failed services or 
   for (const body of ['{}', 'html', '{"authEnabled":false,"user":{"role":"user","username":"a"}}',
     JSON.stringify({ ...local, authEnabled: true })]) {
     await assert.rejects(authorize(cookie, async (_, port) => port === 80 ?
-      { status: 202 } : { status: 200, body }), { status: 403 });
+      external : { status: 200, body }), { status: 403 });
   }
-  const read = async (_, port) => port === 80 ? { status: 202 } :
+  const read = async (_, port) => port === 80 ? external :
     { status: 200, body: JSON.stringify({ ...local, authEnabled: true }) };
   assert.ok(await authorize(cookie + '; wsscrcpy_sid=session', read));
   await assert.rejects(authorize(cookie, () => { throw Error('network'); }), { status: 403 });
+});
+
+test('recovery requires both verified identities and the configured admin group', async () => {
+  function read(sso, app = local) {
+    return async (_, port) => ({ status: 200, body: JSON.stringify(port === 80 ? sso : app) });
+  }
+  for (const identity of [null, {}, { user: 'member' }, { groups: ['administrators'] },
+    { user: 'member', groups: 'administrators' }, { user: 'member', groups: ['users'] }]) {
+    await assert.rejects(authorize(cookie, read(identity)), { status: 403 });
+  }
+  const alice = { user: 'alice', groups: ['administrators'] };
+  const original = await authorize(cookie, read(alice));
+  const alternate = await authorize(cookie, read({ ...alice, user: 'bob' }));
+  const otherLocal = await authorize(cookie, read(alice, { ...local, user: { username: 'alt', role: 'admin' } }));
+  assert.notEqual(original.account, alternate.account);
+  assert.notEqual(original.account, otherLocal.account);
 });
 
 function fixture(options = {}) {
@@ -87,7 +109,8 @@ test('offer is session-bound, device-bound, single-use and short-lived', async (
   const f = fixture();
   const { token } = await f.check();
   assert.match(token, /^[0-9a-f]{48}$/);
-  await assert.rejects(f.execute('apply', 'another', { device, token }), /EXPIRED/);
+  await assert.rejects(f.execute('apply', guest, { device, token }), /EXPIRED/);
+  await assert.rejects(f.execute('apply', renewed, { device, token }), /EXPIRED/);
   await assert.rejects(f.execute('apply', admin, { device: other, token }), /EXPIRED/);
   f.advance(120_000);
   await assert.rejects(f.apply(token), /EXPIRED/);
@@ -132,10 +155,13 @@ test('same-device contention is serialized, cancellable while waiting and only v
   await tick();
   assert.equal((await f.check()).jobId, jobId);
   assert.equal((await f.status(jobId)).state, 'waiting');
-  await assert.rejects(f.execute('check', 'guest', { device }), /BUSY/);
-  await assert.rejects(f.execute('cancel', 'guest', { device, jobId }), /EXPIRED/);
+  await assert.rejects(f.execute('check', guest, { device }), /BUSY/);
+  await assert.rejects(f.execute('cancel', guest, { device, jobId }), /EXPIRED/);
   await assert.rejects(f.execute('status', admin, { device: other, jobId }), /EXPIRED/);
-  await f.execute('cancel', admin, { device, jobId });
+  f.advance(138 * 60_000);
+  assert.equal((await f.execute('check', renewed, { device })).jobId, jobId);
+  assert.equal((await f.execute('status', renewed, { device, jobId })).state, 'waiting');
+  await f.execute('cancel', renewed, { device, jobId });
   await tick();
   assert.equal((await f.status(jobId)).state, 'cancelled');
   assert.equal(calls, 1);

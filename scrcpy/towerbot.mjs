@@ -7,6 +7,8 @@ import { latestRelease, prepareRelease } from './towerbot-release.mjs';
 const host = 'scrcpy.nowstart.org';
 const origin = 'https://' + host;
 const id = () => randomBytes(24).toString('hex');
+const salt = id();
+const fingerprint = fields => createHash('sha256').update(salt).update(JSON.stringify(fields)).digest('hex');
 const tokenPattern = /^[0-9a-f]{48}$/;
 const waiting = new Set(['downloading', 'waiting']);
 const finished = new Set(['done', 'cancelled', 'error']);
@@ -65,14 +67,23 @@ export async function authorize(cookie = '', read = lookup) {
   const app = fields.filter(part => /^(?:ws_scrcpy_token|wsscrcpy_sid)=.+/.test(part)).sort();
   if (!sso.length || !app.some(part => part.startsWith('ws_scrcpy_token='))) deny(403, 'DENIED');
   try {
-    const external = await read('edge_traefik', 80, '/oauth2/auth', sso.join('; '));
-    if (external.status !== 202) deny();
+    const external = await read('edge_traefik', 80, '/oauth2/userinfo', sso.join('; '));
+    if (external.status !== 200) deny();
+    const identity = JSON.parse(external.body);
+    if (typeof identity?.user !== 'string' || !identity.user.trim() ||
+        !Array.isArray(identity.groups) || !identity.groups.includes('administrators')) deny();
     const local = await read('127.0.0.1', 8000, '/api/auth/me', app.join('; '));
     if (local.status !== 200) deny();
     const { authEnabled, user } = JSON.parse(local.body);
-    if (typeof authEnabled !== 'boolean' || user?.role !== 'admin' || !user.username ||
+    if (typeof authEnabled !== 'boolean' || user?.role !== 'admin' ||
+        typeof user.username !== 'string' || !user.username.trim() ||
         (authEnabled && !app.some(part => part.startsWith('wsscrcpy_sid=')))) deny();
-    return createHash('sha256').update(JSON.stringify([sso, app, user.username])).digest('hex');
+    // Confirmation belongs to this login only. A job can outlive the one-hour
+    // cookie, so re-authenticated owners can still see or cancel their own job.
+    return {
+      account: fingerprint([identity.user, authEnabled, user.username]),
+      session: fingerprint([sso, app]),
+    };
   } catch { deny(403, 'DENIED'); }
 }
 
@@ -142,7 +153,9 @@ export function updates({ inspect = registered, latest = latestRelease, prepare 
     }
   }
 
-  return async (action, owner, data) => {
+  return async (action, principal, data) => {
+    if (!principal?.account || !principal.session) deny(403, 'DENIED');
+    const { account: owner, session } = principal;
     if (!['check', 'apply', 'status', 'cancel'].includes(action)) deny(404);
     validate(action, data);
     const { device } = data;
@@ -165,13 +178,13 @@ export function updates({ inspect = registered, latest = latestRelease, prepare 
         if (old.code >= release.code) deny(409, 'INVALID_RELEASE');
         if (offers.size >= 32) offers.delete(offers.keys().next().value);
         const token = id();
-        offers.set(token, { owner, old, release, until: now() + 120_000 });
+        offers.set(token, { owner, session, old, release, until: now() + 120_000 });
         return { ...info, state: 'available', token };
       } finally { checking.delete(device); }
     }
     if (action === 'apply') {
       const offer = offers.get(data.token);
-      if (!offer || offer.owner !== owner || offer.old.udid !== device) deny(410, 'EXPIRED');
+      if (!offer || offer.owner !== owner || offer.session !== session || offer.old.udid !== device) deny(410, 'EXPIRED');
       if (checking.has(device) || active(device, owner) || jobs.size >= 32) deny(409, 'BUSY');
       for (const [key, entry] of offers) if (entry.old.udid === device) offers.delete(key);
       const view = { state: 'downloading', jobId: id(), version: offer.old.version, latest: offer.release.version };
@@ -213,9 +226,9 @@ export function handler(auth = authorize, dispatch = updates()) {
       if (!action) deny(404);
       if (req.method !== (action === 'access' ? 'GET' : 'POST')) deny(405);
       const data = action === 'access' ? undefined : await payload(req);
-      const owner = await auth(req.headers.cookie);
-      if (!owner) deny(403, 'DENIED');
-      send(200, action === 'access' ? { admin: true } : await dispatch(action, owner, data));
+      const principal = await auth(req.headers.cookie);
+      if (!principal?.account || !principal.session) deny(403, 'DENIED');
+      send(200, action === 'access' ? { admin: true } : await dispatch(action, principal, data));
     } catch (error) {
       send(error.status || 409, { state: 'error', message: publicError(error) });
     }

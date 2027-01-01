@@ -28,7 +28,7 @@ function fixture(t, states = []) {
       sim.onPhase?.(phase);
     }, sim.controller.signal),
   };
-  t.mock.method(timers, 'setTimeout', async () => {});
+  t.mock.method(timers, 'setTimeout', async (...args) => sim.onDelay?.(...args));
   // Record failures independently of the sanitization applied to adb errors.
   const faults = [];
   t.after(() => assert.deepEqual(faults, []));
@@ -69,7 +69,7 @@ function fixture(t, states = []) {
       assert.match(sim.ticket, /^[a-f0-9]{32}$/);
       assert.deepEqual(args, ['am', 'broadcast', '--user', '0', '-n', pkg + '/com.arisa.towerbot.android.UpdateReceiver',
         '-a', pkg + '.UPDATE', '--es', 'op', op, '--es', 'ticket', sim.ticket,
-        '--ei', 'target', '72', '--ei', 'ttl', '7200']);
+        '--ei', 'target', '72', '--ei', 'ttl', '21600']);
       sim.ops.push(op);
       const reply = op === 'cancel' ? 'IDLE' : sim.states.shift();
       assert.ok(reply);
@@ -138,6 +138,18 @@ test('wait for battle, preserve latest ledger, install pinned copy and ignore la
 test('cancel before commit revokes the ticket', async t => {
   const sim = fixture(t, ['RUNNING', 'WAITING']);
   sim.onPhase = phase => { if (phase === 'waiting') sim.controller.abort(); };
+  await assert.rejects(sim.update(), { message: 'CANCELLED' });
+  assert.deepEqual(sim.ops, ['status', 'prepare', 'cancel']);
+});
+
+test('a long battle polls less often and a cancellation wakes the wait', async t => {
+  const sim = fixture(t, ['RUNNING', 'WAITING']);
+  sim.onDelay = (ms, _, options) => {
+    assert.equal(ms, 15_000);
+    assert.equal(options.signal, sim.controller.signal);
+    sim.controller.abort();
+    options.signal.throwIfAborted();
+  };
   await assert.rejects(sim.update(), { message: 'CANCELLED' });
   assert.deepEqual(sim.ops, ['status', 'prepare', 'cancel']);
 });

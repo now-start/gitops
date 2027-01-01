@@ -24,15 +24,15 @@ services:
         target: /usb.mjs
       - source: reconnect_v3
         target: /reconnect.mjs
-      - source: towerbot_v1
+      - source: towerbot_v2
         target: /towerbot.mjs
-      - source: towerbot_device_v1
+      - source: towerbot_device_v2
         target: /towerbot-device.mjs
       - source: towerbot_release_v1
         target: /towerbot-release.mjs
       - source: towerbot_index_v1
         target: /app/dist/public/index.html
-      - source: towerbot_client_v1
+      - source: towerbot_client_v2
         target: /app/dist/public/towerbot-client.js
     volumes:
       - data:/data
@@ -144,15 +144,15 @@ configs:
     file: ./discovery.mjs
   reconnect_v3:
     file: ./reconnect.mjs
-  towerbot_v1:
+  towerbot_v2:
     file: ./towerbot.mjs
-  towerbot_device_v1:
+  towerbot_device_v2:
     file: ./towerbot-device.mjs
   towerbot_release_v1:
     file: ./towerbot-release.mjs
   towerbot_index_v1:
     file: ./towerbot-index.html
-  towerbot_client_v1:
+  towerbot_client_v2:
     file: ./towerbot-client.js
 
 networks:

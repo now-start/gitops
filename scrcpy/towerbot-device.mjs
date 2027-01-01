@@ -10,7 +10,7 @@ import timers from 'node:timers/promises';
 const ADB = '/data/dependencies/adb/adb';
 const PACKAGE = 'com.nowstart.towerbot';
 const RECEIVER = PACKAGE + '/com.arisa.towerbot.android.UpdateReceiver';
-const TTL = 7200;
+const TTL = 6 * 60 * 60;
 const VERSION = /^(?:0|[1-9]\d{0,9})(?:\.(?:0|[1-9]\d{0,9})){2}$/;
 const SHA = /^[a-f0-9]{64}$/;
 
@@ -196,7 +196,14 @@ export async function installUpdate(device, release, progress = () => {}, signal
     while (live && ready.state === 'WAITING') {
       expect(ready, old.code, 'WAITING');
       abort();
-      await timers.setTimeout(Math.min(5000, remaining(deadline)));
+      // The app holds the result until commit. Avoid continuous Wi-Fi traffic
+      // during long runs, but send an explicit cancellation without delay.
+      try {
+        await timers.setTimeout(Math.min(15_000, remaining(deadline)), undefined, { signal });
+      } catch (error) {
+        abort();
+        throw error;
+      }
       abort();
       ready = await send('status');
     }
