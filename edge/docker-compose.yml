@@ -75,6 +75,10 @@ services:
       - --entrypoints.private.forwardedHeaders.trustedIPs=10.0.0.0/8
       - --entrypoints.private.http.aliasHeadersStrategy=delete
       - --entrypoints.private.http.middlewares=private-auth@swarm
+      # Only ForwardAuth in this Traefik process connects here. Never publish this port.
+      - --entrypoints.authcheck.address=127.0.0.1:4180
+      - --entrypoints.authcheck.forwardedHeaders.trustedIPs=127.0.0.1/32
+      - --entrypoints.authcheck.http.aliasHeadersStrategy=delete
       - --api.dashboard=true
       - --ping=true
       - --log.level=INFO
