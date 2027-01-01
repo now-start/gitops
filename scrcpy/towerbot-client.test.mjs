@@ -65,7 +65,9 @@ async function setup(cards, replies = [], access = { admin: true }) {
     clearTimeout(fn) { timers.delete(fn); },
     async fetch(url, options) {
       calls.push({ url, options });
-      const response = url === '/_towerbot/access' ? access : replies.shift();
+      const response = url === '/_towerbot/access' ?
+        (Array.isArray(access) ? access.shift() : access) : replies.shift();
+      if (response instanceof Error) throw response;
       return response instanceof Response || response instanceof Promise ? response : Response.json(response);
     },
   };
@@ -87,8 +89,8 @@ async function setup(cards, replies = [], access = { admin: true }) {
       timers.delete(fn);
       return fn();
     },
-    controls() {
-      const [status, buttons] = cards[0].children[0].children;
+    controls(index = 0) {
+      const [status, buttons] = cards[index].children[0].children;
       const [primary, cancel] = buttons.children;
       return { primary, cancel, status };
     },
@@ -204,4 +206,128 @@ test('a cancellation during a pending poll cannot cancel an installing job', asy
   assert.match(status.textContent, /관리자 로그인/);
   assert.equal(primary.isConnected, false);
   assert.equal(app.timers.size, 0);
+});
+
+test('a single network failure during a version check can recover without applying', async () => {
+  const app = await setup([card()], [new TypeError('network'), available]);
+  const { primary, status } = app.controls();
+  await primary.onclick();
+  assert.deepEqual(app.calls.map(c => c.url.split('/').pop()), ['access', 'check', 'check']);
+  assert.equal(primary.textContent, '업데이트 적용');
+  assert.match(status.textContent, /1\.6\.31.*1\.6\.32/);
+  assert.deepEqual(app.calls[1].options.body, app.calls[2].options.body);
+  assert.notEqual(app.calls[1].options.signal, app.calls[2].options.signal);
+  assert.equal(app.timers.size, 0);
+});
+
+test('a gateway error does not lose the job during a long wait', async () => {
+  const app = await setup([card()], [job('waiting'), new Response(null, { status: 502 }),
+    { ...job('done'), rows: 409, resumed: true }]);
+  const { primary, status } = app.controls();
+  await primary.onclick();
+  await app.tick();
+  assert.match(status.textContent, /409건.*재개/);
+  assert.deepEqual(app.calls.map(c => c.url.split('/').pop()), ['access', 'check', 'status', 'status']);
+  for (const c of app.calls.slice(-2)) {
+    assert.deepEqual(JSON.parse(c.options.body), { device, jobId: 'job-1' });
+  }
+  assert.equal(app.timers.size, 0);
+});
+
+test('retry one access read and require a fresh explicit grant', async () => {
+  for (const admin of [true, false]) {
+    const row = card();
+    const app = await setup([row], [], [new Response(null, { status: 503 }), { admin }]);
+    assert.equal(app.calls.length, 2);
+    assert.ok(app.calls.every(c => c.url === '/_towerbot/access' && c.options.redirect === 'manual'));
+    assert.equal(row.children.length, Number(admin));
+  }
+  const row = card();
+  const app = await setup([row], [], [new TypeError('network'), new TypeError('network'), { admin: true }]);
+  app.render(row);
+  assert.equal(app.calls.length, 2);
+  assert.equal(row.children.length, 0);
+  assert.equal(app.timers.size, 0);
+});
+
+test('lost apply and cancel responses never replay a write or reuse its confirmation', async () => {
+  for (const action of ['apply', 'cancel']) {
+    for (const failure of [new TypeError('network'), new Response(null, { status: 504 })]) {
+      const app = await setup([card()], [action === 'apply' ? available : job('waiting'), failure, job('installing')]);
+      const { primary, cancel } = app.controls();
+      await primary.onclick();
+      await (action === 'apply' ? primary : cancel).onclick();
+      assert.equal(primary.textContent, '타워봇 업데이트');
+      assert.equal(app.timers.size, 0);
+      await primary.onclick();
+      assert.deepEqual(app.calls.map(c => c.url.split('/').pop()), ['access', 'check', action, 'check']);
+    }
+  }
+});
+
+test('do not retry an expired session, redirect, denial, server message or backoff', async () => {
+  for (const failure of [
+    ...[401, 403, 404, 409, 410, 429, 500].map(status => Response.json({}, { status })),
+    Response.redirect('https://login.example.org/'), new Response('{', { headers: { 'Content-Type': 'application/json' } }),
+    Response.json({ message: 'try later' }, { status: 503 }),
+    new Response(null, { status: 503, headers: { 'Retry-After': '60' } }),
+  ]) {
+    const app = await setup([card()], [failure, available]);
+    await app.controls().primary.onclick();
+    assert.equal(app.calls.length, 2);
+    assert.equal(app.timers.size, 0);
+  }
+});
+
+test('a retry cannot follow a replaced device or run after the page is hidden', async () => {
+  for (const cause of ['changed', 'hidden', 'removed']) {
+    const poll = Promise.withResolvers();
+    const row = card();
+    const app = await setup([row], [job('waiting'), poll.promise, job('downloading')]);
+    await app.controls().primary.onclick();
+    const pending = app.tick();
+    if (cause === 'hidden') app.hide(true);
+    if (cause === 'changed') row.dataset.udid = '192.168.1.12:43211';
+    if (cause === 'removed') app.render();
+    poll.reject(new TypeError('network'));
+    await pending;
+    assert.equal(app.calls.length, 3);
+    assert.equal(app.timers.size, 0);
+  }
+});
+
+test('one in-flight timeout retry keeps the controls locked and stops on a second failure', async () => {
+  const poll = Promise.withResolvers();
+  const app = await setup([card()], [new DOMException('timeout', 'TimeoutError'), poll.promise, available]);
+  const { primary, status } = app.controls();
+  const pending = primary.onclick();
+  await setImmediate();
+  assert.equal(app.calls.length, 3);
+  assert.equal(primary.disabled, true);
+  await primary.onclick();
+  poll.reject(new TypeError('still offline'));
+  await pending;
+  assert.equal(app.calls.length, 3);
+  assert.equal(app.timers.size, 0);
+  assert.equal(primary.disabled, false);
+  assert.match(status.textContent, /연결/);
+});
+
+test('an expired login on another card prevents retry or display of a late reply', async () => {
+  for (const failed of [true, false]) {
+    const poll = Promise.withResolvers();
+    const app = await setup([card(), card('SM-X236N', '192.168.1.13:43211')],
+      [poll.promise, Response.json({}, { status: 403 }), available]);
+    const { primary, status } = app.controls();
+    const other = app.controls(1);
+    const pending = primary.onclick();
+    await other.primary.onclick();
+    if (failed) poll.reject(new TypeError('network'));
+    else poll.resolve(Response.json(available));
+    await pending;
+    assert.equal(app.calls.length, 3);
+    assert.match(status.textContent, /관리자 로그인/);
+    assert.equal(primary.isConnected, false);
+    assert.equal(app.timers.size, 0);
+  }
 });
