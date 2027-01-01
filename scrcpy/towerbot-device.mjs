@@ -2,28 +2,20 @@ import childProcess from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdtemp, open, rm } from 'node:fs/promises';
-import { isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import timers from 'node:timers/promises';
+import { lanEndpoint } from './reconnect.mjs';
+import {
+  MAX_APK_BYTES, MAX_CODE, PACKAGE, compareVersions, isSha256, isVersion, sameApp, supportsUpdate,
+} from './towerbot-version.mjs';
 
 const ADB = '/data/dependencies/adb/adb';
-const PACKAGE = 'com.nowstart.towerbot';
 const RECEIVER = PACKAGE + '/com.arisa.towerbot.android.UpdateReceiver';
 const TTL = 6 * 60 * 60;
-const VERSION = /^(?:0|[1-9]\d{0,9})(?:\.(?:0|[1-9]\d{0,9})){2}$/;
-const SHA = /^[a-f0-9]{64}$/;
 
 function requireThat(ok, code) {
   if (!ok) throw new Error(code);
-}
-
-export function privateDevice(udid) {
-  if (typeof udid !== 'string') return false;
-  const [ip, port, extra] = udid.split(':');
-  if (!isIPv4(ip) || extra !== undefined || !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) return false;
-  const [a, b] = ip.split('.').map(Number);
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
 function remaining(deadline) {
@@ -46,7 +38,7 @@ function adb(args, deadline, limit = 15000, failure = 'ADB_FAILED') {
 }
 
 async function check(udid, expected, deadline) {
-  requireThat(privateDevice(udid), 'INVALID_DEVICE');
+  requireThat(lanEndpoint(udid), 'INVALID_DEVICE');
   const list = await adb(['devices', '-l'], deadline);
   const rows = list.split('\n').map(line => line.trim().split(/\s+/)).filter(fields => fields[0] === udid);
   requireThat(rows.length === 1 && rows[0][1] === 'device', 'DEVICE_CHANGED');
@@ -73,26 +65,15 @@ async function inspect(udid, expected, deadline) {
   const dump = await adb([...shell, 'dumpsys', 'package', PACKAGE], deadline);
   const versions = [...dump.matchAll(/^\s*versionName=(\S+)/gm)];
   const codes = [...dump.matchAll(/^\s*versionCode=([1-9]\d{0,9})(?=\s|$)/gm)];
-  requireThat(versions.length === 1 && VERSION.test(versions[0][1]) && codes.length === 1, 'UNSUPPORTED_VERSION');
+  requireThat(versions.length === 1 && isVersion(versions[0][1]) && codes.length === 1, 'UNSUPPORTED_VERSION');
   const sum = await adb([...shell, 'sha256sum', path], deadline, 60000);
   const [sha256, file, extra] = sum.split(/\s+/);
-  requireThat(SHA.test(sha256) && file === path && extra === undefined, 'VERIFY_FAILED');
+  requireThat(isSha256(sha256) && file === path && extra === undefined, 'VERIFY_FAILED');
   return { ...identity, version: versions[0][1], code: Number(codes[0][1]), sha256 };
 }
 
 export function inspectDevice(udid) {
   return inspect(udid, null, performance.now() + 90000);
-}
-
-function newer(version, old) {
-  const before = old.split('.').map(Number);
-  const after = version.split('.').map(Number);
-  const i = before.findIndex((value, index) => value !== after[index]);
-  return i !== -1 && after[i] > before[i];
-}
-
-function sameApp(actual, expected) {
-  return actual.version === expected.version && actual.code === expected.code && actual.sha256 === expected.sha256;
 }
 
 function parse(text) {
@@ -121,7 +102,7 @@ async function snapshot(release) {
     const source = await open(release.apk, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await source.stat();
-      requireThat(stat.isFile() && stat.size > 0 && stat.size <= 256 * 1024 * 1024, 'INVALID_RELEASE');
+      requireThat(stat.isFile() && stat.size > 0 && stat.size <= MAX_APK_BYTES, 'INVALID_RELEASE');
       const copy = await open(path, 'wx', 0o600);
       const hash = createHash('sha256');
       try {
@@ -148,11 +129,10 @@ async function snapshot(release) {
 export async function installUpdate(device, release, progress = () => {}, signal) {
   const old = { ...device };
   const next = { ...release };
-  requireThat(privateDevice(old.udid) && Number.isInteger(old.code) && old.code >= 71 &&
-    typeof old.version === 'string' && VERSION.test(old.version) && !newer('1.6.32', old.version), 'UNSUPPORTED_VERSION');
-  requireThat(typeof next.version === 'string' && VERSION.test(next.version) && newer(next.version, old.version)
-    && Number.isInteger(next.code) && next.code > old.code && next.code <= 2100000000
-    && typeof next.sha256 === 'string' && SHA.test(next.sha256)
+  requireThat(lanEndpoint(old.udid) && supportsUpdate(old), 'UNSUPPORTED_VERSION');
+  requireThat(isVersion(next.version) && compareVersions(next.version, old.version) > 0
+    && Number.isInteger(next.code) && next.code > old.code && next.code <= MAX_CODE
+    && isSha256(next.sha256)
     && typeof next.apk === 'string' && isAbsolute(next.apk), 'INVALID_RELEASE');
 
   const ticket = randomBytes(16).toString('hex');
@@ -167,6 +147,8 @@ export async function installUpdate(device, release, progress = () => {}, signal
   async function send(op) {
     await check(old.udid, old, deadline);
     if (op !== 'cancel') abort();
+    // Once submitted, even a lost prepare response can leave a pause scheduled.
+    if (op === 'prepare') pending = true;
     // Close the UI cancel window synchronously with dispatching commit.
     if (op === 'commit') report('installing');
     return parse(await adb(['-t', old.transport, 'shell', 'am', 'broadcast', '--user', '0',
@@ -190,7 +172,6 @@ export async function installUpdate(device, release, progress = () => {}, signal
     expect(initial, old.code, 'IDLE', 'RUNNING');
     const live = initial.state === 'RUNNING';
     deadline = performance.now() + TTL * 1000;
-    pending = true;
     let ready = await send('prepare');
     if (live && ready.state === 'WAITING') report('waiting');
     while (live && ready.state === 'WAITING') {
@@ -231,13 +212,21 @@ export async function installUpdate(device, release, progress = () => {}, signal
       const resumed = await send('resume');
       requireThat(resumed.code === next.code && resumed.state === 'RUNNING', 'RESUME_FAILED');
     }
-    pending = false;
     return { version: next.version, rows: after.rows, resumed: live };
-  } finally {
+  } catch (error) {
     if (pending) {
       deadline = performance.now() + 15000;
-      await send('cancel').catch(() => {});
+      try {
+        const reply = await send('cancel');
+        // An uncertain install may have left either APK on the device.
+        requireThat(reply.code === old.code || (committed && reply.code === next.code), 'APP_CHANGED');
+        requireThat(['IDLE', 'RUNNING'].includes(reply.state), 'APP_BLOCKED');
+      } catch {
+        error.cancelUnconfirmed = true;
+      }
     }
+    throw error;
+  } finally {
     if (staged) await rm(staged.dir, { recursive: true, force: true }).catch(() => {});
   }
 }

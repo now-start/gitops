@@ -3,23 +3,26 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { MAX_APK_BYTES, MAX_CODE, MIN_CODE, PACKAGE, isSha256, sameRelease, supportsVersion } from './towerbot-version.mjs';
 
 const latest = 'https://api.github.com/repos/now-start/towerbot/releases/latest';
 const downloads = 'https://github.com/now-start/towerbot/releases/download';
 const signer = 'ce2b17cc2e1a1924195170587d8b486868c9a92f4102fbf26c707ac160d06285';
 const cache = '/data/towerbot-cache';
-const maxApk = 256 * 1024 * 1024;
 const fail = () => { throw new Error('RELEASE'); };
 
 function asset(release, name, limit) {
   const matches = release.assets.filter(a => a?.name === name);
+  if (matches.length !== 1) fail();
   const [a] = matches;
   const url = `${downloads}/${release.tag_name}/${name}`;
-  if (matches.length !== 1 || a.state !== 'uploaded' ||
+  if (a.state !== 'uploaded' ||
       !Number.isSafeInteger(a.size) || a.size < 1 || a.size > limit ||
-      typeof a.digest !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(a.digest) ||
+      typeof a.digest !== 'string' || !a.digest.startsWith('sha256:') ||
       (a.browser_download_url !== undefined && a.browser_download_url !== url)) fail();
-  return { url, size: a.size, sha256: a.digest.slice(7) };
+  const sha256 = a.digest.slice('sha256:'.length);
+  if (!isSha256(sha256)) fail();
+  return { url, size: a.size, sha256 };
 }
 
 // Never send credentials. The release API cannot redirect, assets get one signed CDN hop.
@@ -63,17 +66,15 @@ async function metadata() {
   const release = await download({ url: latest, size: 1024 * 1024 });
   const version = release.tag_name;
   if (release.draft !== false || release.prerelease !== false || !Array.isArray(release.assets) ||
-      typeof version !== 'string' || !/^(?:0|[1-9]\d{0,9})(?:\.(?:0|[1-9]\d{0,9})){2}$/.test(version)) fail();
-  const [major, minor, patch] = version.split('.').map(Number);
-  if (major < 1 || (major === 1 && (minor < 6 || (minor === 6 && patch < 32)))) fail();
+      !supportsVersion(version)) fail();
   const base = `TowerBot-${version}`;
-  const { size, sha256 } = asset(release, base + '.apk', maxApk);
+  const { size, sha256 } = asset(release, base + '.apk', MAX_APK_BYTES);
   const manifest = await download(asset(release, base + '.json', 4096));
   // This checks the published identity. Android must still verify the installed
   // package's signing identity on replacement. Never authorize a fresh install here.
-  if (manifest.version !== version || manifest.package !== 'com.nowstart.towerbot' ||
+  if (manifest.version !== version || manifest.package !== PACKAGE ||
       manifest.signer !== signer || manifest.sha256 !== sha256 ||
-      !Number.isSafeInteger(manifest.code) || manifest.code < 71 || manifest.code > 2_100_000_000) fail();
+      !Number.isSafeInteger(manifest.code) || manifest.code < MIN_CODE || manifest.code > MAX_CODE) fail();
   return Object.freeze({ version, code: manifest.code, sha256, size });
 }
 
@@ -148,14 +149,14 @@ const preparing = new Map();
 export async function prepareRelease(meta) {
   try {
     const current = await latestRelease();
-    if (!Object.keys(current).every(key => meta[key] === current[key])) fail();
+    if (!sameRelease(meta, current)) fail();
     // Never construct a path or URL using the caller's object.
     if (!preparing.has(current.version)) {
       const task = prepare(current).finally(() => preparing.delete(current.version));
       preparing.set(current.version, task);
     }
     const result = await preparing.get(current.version);
-    if (result.sha256 !== current.sha256 || result.code !== current.code || result.size !== current.size) fail();
+    if (!sameRelease(result, current)) fail();
     return result;
   } catch {
     fail();

@@ -118,6 +118,8 @@ for (const [key, mutate] of Object.entries({
   unfinished: r => { r.assets[0].state = 'open'; },
   size: r => { r.assets[0].size = 256 * 1024 * 1024 + 1; },
   missingDigest: r => { delete r.assets[0].digest; },
+  digestPrefix: r => { r.assets[0].digest = 'sha512:' + meta.sha256; },
+  uppercaseDigest: r => { r.assets[0].digest = 'sha256:' + 'A'.repeat(64); },
   wrongUrl: r => { r.assets[0].browser_download_url = 'https://example.invalid'; },
   jsonHash: r => { r.assets[1].digest = 'sha256:' + '0'.repeat(64); },
   jsonLength: r => { r.assets[1].size++; },
@@ -132,10 +134,11 @@ for (const [key, mutate] of Object.entries({
   });
 }
 
-for (const [key, value] of Object.entries({
-  signer: '0'.repeat(64), sha256: '1'.repeat(64), package: 'example', version: '1.6.33', code: '71',
-})) {
-  test('reject manifest with mismatched ' + key + ' even with a valid JSON asset digest', async t => {
+for (const [key, value] of [
+  ['signer', '0'.repeat(64)], ['sha256', '1'.repeat(64)], ['package', 'example'], ['version', '1.6.33'],
+  ['code', '71'], ['code', 70], ['code', 2_100_000_001],
+]) {
+  test(`reject manifest with mismatched ${key}=${value} even with a valid JSON asset digest`, async t => {
     const { latestRelease, data } = await setup(t);
     Object.assign(data, fixture({ [key]: value }));
     await assert.rejects(latestRelease(), failure);

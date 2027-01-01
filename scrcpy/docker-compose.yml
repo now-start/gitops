@@ -22,13 +22,17 @@ services:
     configs:
       - source: usb_v1
         target: /usb.mjs
-      - source: reconnect_v3
+      - source: reconnect_v4
         target: /reconnect.mjs
-      - source: towerbot_v2
+      - source: towerbot_v3
         target: /towerbot.mjs
-      - source: towerbot_device_v2
+      - source: towerbot_version_v1
+        target: /towerbot-version.mjs
+      - source: towerbot_jobs_v1
+        target: /towerbot-jobs.mjs
+      - source: towerbot_device_v3
         target: /towerbot-device.mjs
-      - source: towerbot_release_v1
+      - source: towerbot_release_v2
         target: /towerbot-release.mjs
       - source: towerbot_index_v1
         target: /app/dist/public/index.html
@@ -142,13 +146,17 @@ configs:
     file: ./usb.mjs
   discovery_v2:
     file: ./discovery.mjs
-  reconnect_v3:
+  reconnect_v4:
     file: ./reconnect.mjs
-  towerbot_v2:
+  towerbot_v3:
     file: ./towerbot.mjs
-  towerbot_device_v2:
+  towerbot_version_v1:
+    file: ./towerbot-version.mjs
+  towerbot_jobs_v1:
+    file: ./towerbot-jobs.mjs
+  towerbot_device_v3:
     file: ./towerbot-device.mjs
-  towerbot_release_v1:
+  towerbot_release_v2:
     file: ./towerbot-release.mjs
   towerbot_index_v1:
     file: ./towerbot-index.html

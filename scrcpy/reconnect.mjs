@@ -4,7 +4,8 @@ import { isIPv4 } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-function lanEndpoint(address) {
+export function lanEndpoint(address) {
+  if (typeof address !== 'string') return false;
   const [ip, port, extra] = address.split(':');
   if (!isIPv4(ip) || extra !== undefined || !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) return false;
   const [a, b] = ip.split('.').map(Number);
