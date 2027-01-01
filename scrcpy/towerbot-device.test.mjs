@@ -71,12 +71,13 @@ function fixture(t, states = []) {
         '-a', pkg + '.UPDATE', '--es', 'op', op, '--es', 'ticket', sim.ticket,
         '--ei', 'target', '72', '--ei', 'ttl', '21600']);
       sim.ops.push(op);
-      const reply = op === 'cancel' ? 'IDLE' : sim.states.shift();
+      const reply = op === 'cancel' ? (sim.cancelReply ?? 'IDLE') : sim.states.shift();
       assert.ok(reply);
       sim.onOp?.(op);
+      if (reply instanceof Error) return done(reply);
       if (reply.raw) return done(null, reply.raw);
-      const { state = reply, rows = 42, last = '9007199254740992' } = reply;
-      return done(null, 'Broadcast completed: result=-1, data="TB1 state=' + state + ' code=' + sim.code +
+      const { state = reply, code = sim.code, rows = 42, last = '9007199254740992' } = reply;
+      return done(null, 'Broadcast completed: result=-1, data="TB1 state=' + state + ' code=' + code +
         ' rows=' + rows + ' last=' + last + '"');
     } catch (err) {
       faults.push(err);
@@ -104,10 +105,22 @@ test('reject relay, public, malformed and shell-shaped endpoints before running 
   assert.equal(sim.commands.at(-1).at(-1), pkg);
 });
 
+test('legacy builds can be inspected but invalid installed versions and checksums are rejected', async t => {
+  const sim = fixture(t);
+  sim.version = '1.6.31';
+  assert.equal((await inspectDevice(udid)).version, sim.version);
+  sim.version = '1.06.32';
+  await assert.rejects(inspectDevice(udid), { message: 'UNSUPPORTED_VERSION' });
+  sim.version = previous.version;
+  sim.sha256 = previous.sha256.toUpperCase();
+  await assert.rejects(inspectDevice(udid), { message: 'VERIFY_FAILED' });
+});
+
 test('no fallback on legacy clients or downgrade', async t => {
   const sim = fixture(t);
   await assert.rejects(installUpdate({ ...previous, code: 70 }, sim.release), { message: 'UNSUPPORTED_VERSION' });
-  for (const change of [{ code: 71 }, { version: '1.6.31' }, { version: '1.6.34-beta' }, { apk: '-x' }]) {
+  for (const change of [{ code: 71 }, { code: 2_100_000_001 }, { version: '1.6.31' },
+    { version: '1.6.32' }, { version: '1.6.34-beta' }, { sha256: 'A'.repeat(64) }, { apk: '-x' }]) {
     await assert.rejects(installUpdate(previous, { ...sim.release, ...change }), { message: 'INVALID_RELEASE' });
   }
   assert.equal(sim.commands.length, 0);
@@ -135,12 +148,27 @@ test('wait for battle, preserve latest ledger, install pinned copy and ignore la
   assert.equal(existsSync(sim.staged), false);
 });
 
-test('cancel before commit revokes the ticket', async t => {
-  const sim = fixture(t, ['RUNNING', 'WAITING']);
-  sim.onPhase = phase => { if (phase === 'waiting') sim.controller.abort(); };
-  await assert.rejects(sim.update(), { message: 'CANCELLED' });
-  assert.deepEqual(sim.ops, ['status', 'prepare', 'cancel']);
-});
+for (const [name, reply, confirmed] of [
+  ['stopped', 'IDLE', true],
+  ['still running', 'RUNNING', true],
+  ['offline', new Error('private adb details'), false],
+  ['missing response', { raw: 'Broadcast completed: result=0' }, false],
+  ['blocked', 'BLOCKED', false],
+  ['loading', 'LOADING', false],
+  ['unexpected version before commit', { state: 'IDLE', code: 72 }, false],
+]) {
+  test('cancel before commit: ' + name, async t => {
+    const sim = fixture(t, ['RUNNING', 'WAITING']);
+    sim.cancelReply = reply;
+    sim.onPhase = phase => { if (phase === 'waiting') sim.controller.abort(); };
+    await assert.rejects(sim.update(), error => {
+      assert.equal(error.message, 'CANCELLED');
+      assert.equal(!!error.cancelUnconfirmed, !confirmed);
+      return true;
+    });
+    assert.deepEqual(sim.ops, ['status', 'prepare', 'cancel']);
+  });
+}
 
 test('a long battle polls less often and a cancellation wakes the wait', async t => {
   const sim = fixture(t, ['RUNNING', 'WAITING']);
@@ -158,7 +186,7 @@ for (const field of ['serial', 'transport']) {
   test('changed ' + field + ' cannot receive even a cancellation', async t => {
     const sim = fixture(t, ['RUNNING', 'WAITING']);
     sim.onOp = op => { if (op === 'prepare') sim[field] = '88'; };
-    await assert.rejects(sim.update(), { message: 'DEVICE_CHANGED' });
+    await assert.rejects(sim.update(), { message: 'DEVICE_CHANGED', cancelUnconfirmed: true });
     assert.deepEqual(sim.ops, ['status', 'prepare']);
   });
 }
@@ -178,6 +206,14 @@ for (const [name, states, code] of [
     assert.equal(sim.ops.includes('resume'), name === 'rejected resume');
   });
 }
+
+test('unconfirmed cleanup preserves the original result and never reinstalls or resumes', async t => {
+  const sim = fixture(t, ['RUNNING', 'READY', 'READY', { state: 'RESTORABLE', rows: 41 }]);
+  sim.cancelReply = 'BLOCKED';
+  await assert.rejects(sim.update(), { message: 'HISTORY_CHANGED', cancelUnconfirmed: true });
+  assert.deepEqual(sim.ops, ['status', 'prepare', 'commit', 'install', 'status', 'cancel']);
+  assert.equal(existsSync(sim.staged), false);
+});
 
 test('changed cache and symlinks cannot reach commit', async t => {
   const sim = fixture(t, ['IDLE', 'STOPPED']);

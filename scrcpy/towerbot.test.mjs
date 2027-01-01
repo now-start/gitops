@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { setImmediate as tick } from 'node:timers/promises';
-import { authorize, handler, updates } from './towerbot.mjs';
+import { authorize, handler } from './towerbot.mjs';
+import { updates } from './towerbot-jobs.mjs';
 
 const device = '192.168.4.12:40000';
 const other = '192.168.4.13:40000';
@@ -165,6 +166,27 @@ test('same-device contention is serialized, cancellable while waiting and only v
   await tick();
   assert.equal((await f.status(jobId)).state, 'cancelled');
   assert.equal(calls, 1);
+});
+
+test('an unconfirmed app cancellation stays an error and retains any original failure', async () => {
+  for (const reason of ['CANCELLED', 'DEVICE_CHANGED']) {
+    const f = fixture({
+      install: async (old, release, progress, signal) => {
+        progress('waiting');
+        await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        throw Object.assign(new Error(reason), { cancelUnconfirmed: true });
+      },
+    });
+    const { jobId } = await f.apply((await f.check()).token);
+    await tick();
+    await f.execute('cancel', admin, { device, jobId });
+    await tick();
+    const result = await f.status(jobId);
+    assert.equal(result.state, 'error');
+    assert.match(result.message, /정지 예약이 남아 있을 수/);
+    assert.equal(result.message.includes('태블릿 연결이 변경'), reason === 'DEVICE_CHANGED');
+    assert.doesNotMatch(result.message, /CANCELLED|DEVICE_CHANGED/);
+  }
 });
 
 test('an early cancel prevents installation, a late cancel cannot interrupt it', async () => {
