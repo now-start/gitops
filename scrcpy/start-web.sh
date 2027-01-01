@@ -2,6 +2,9 @@
 set -eu
 umask 077
 
+# Refuse to combine an old server with another release's modules.
+(cd /app && sha256sum --strict --quiet -c server.sha256) || exit 1
+
 # Share the ADB identity only. Keep SQLite, configuration and logs on local storage.
 export HOME=/shared
 mkdir -p "$HOME/.android"
