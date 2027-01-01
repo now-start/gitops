@@ -1,0 +1,330 @@
+diff --git a/src/server/ScrcpyConnection.ts b/src/server/ScrcpyConnection.ts
+index aa29caa..c8d4095 100644
+--- a/src/server/ScrcpyConnection.ts
++++ b/src/server/ScrcpyConnection.ts
+@@ -24,6 +24,7 @@ import {
+     assembleReverseTunnelSockets,
+     createAudioDisabledSocket,
+     expectedTunnelSocketCount,
++    readSocketHeader,
+ } from './scrcpyTunnelSockets';
+ import { closeReason } from './util/closeReason';
+ import { watchForStuckClosing } from './util/closingWatchdog';
+@@ -468,7 +469,7 @@ export class ScrcpyConnection extends Mw {
+             let sock: net.Socket | undefined;
+             try {
+                 sock = await this.connectLocal(port, 2000);
+-                const byte = await this.readExactWithTimeout(sock, 1, 2000);
++                const byte = await readSocketHeader(sock, 1, 2000);
+                 log.info(`Received handshake byte 0x${byte[0]!.toString(16).padStart(2, '0')} on ${this.serial}`);
+                 return sock;
+             } catch (e) {
+@@ -484,34 +485,6 @@ export class ScrcpyConnection extends Mw {
+         throw lastErr ?? new Error(`scrcpy-server did not emit handshake byte within ${maxWaitMs}ms`);
+     }
+
+-    private readExactWithTimeout(socket: net.Socket, size: number, timeoutMs: number): Promise<Buffer> {
+-        return new Promise((resolve, reject) => {
+-            const timer = setTimeout(() => {
+-                socket.removeListener('data', onData);
+-                socket.removeListener('error', onError);
+-                reject(new Error(`readExact timeout after ${timeoutMs}ms`));
+-            }, timeoutMs);
+-            let buffer = Buffer.alloc(0);
+-            const onData = (chunk: Buffer) => {
+-                buffer = Buffer.concat([buffer, chunk]);
+-                if (buffer.length >= size) {
+-                    clearTimeout(timer);
+-                    socket.removeListener('data', onData);
+-                    socket.removeListener('error', onError);
+-                    if (buffer.length > size) socket.unshift(buffer.subarray(size));
+-                    resolve(buffer.subarray(0, size));
+-                }
+-            };
+-            const onError = (err: Error) => {
+-                clearTimeout(timer);
+-                socket.removeListener('data', onData);
+-                reject(err);
+-            };
+-            socket.on('data', onData);
+-            socket.once('error', onError);
+-        });
+-    }
+-
+     private launchServer(options: ScrcpyOptions): void {
+         const args = serializeOptions(options);
+         const cmd = `CLASSPATH=${DEVICE_SERVER_PATH} app_process / ${SERVER_PACKAGE} ${installedVersion()} ${args.join(' ')}`;
+@@ -607,7 +580,7 @@ export class ScrcpyConnection extends Mw {
+         // room for the new session-packet flag at MSB (see FrameReader for the
+         // matching media-packet header constant updates).
+         // Source: scrcpy v4.0 Streamer.java PACKET_FLAG_SESSION = 1L << 63.
+-        const videoMeta = await this.readExact(this.videoSocket!, 80);
++        const videoMeta = await readSocketHeader(this.videoSocket!, 80);
+         const deviceNameBytes = videoMeta.subarray(0, 64);
+         const nullIdx = deviceNameBytes.indexOf(0);
+         const deviceName = deviceNameBytes.subarray(0, nullIdx === -1 ? 64 : nullIdx).toString('utf-8');
+@@ -626,7 +599,7 @@ export class ScrcpyConnection extends Mw {
+         const screenHeight = videoMeta.readUInt32BE(76);
+
+         // Audio socket: 4 bytes codec ID or status
+-        const audioMeta = await this.readExact(this.audioSocket!, 4);
++        const audioMeta = await readSocketHeader(this.audioSocket!, 4);
+         const audioCodecId = audioMeta.readUInt32BE(0);
+
+         let audioCodec: string;
+@@ -647,30 +620,6 @@ export class ScrcpyConnection extends Mw {
+         };
+     }
+
+-    private readExact(socket: net.Socket, size: number): Promise<Buffer> {
+-        return new Promise((resolve, reject) => {
+-            let buffer = Buffer.alloc(0);
+-            const onData = (chunk: Buffer) => {
+-                buffer = Buffer.concat([buffer, chunk]);
+-                if (buffer.length >= size) {
+-                    socket.removeListener('data', onData);
+-                    socket.removeListener('error', onError);
+-                    // Put back any extra bytes
+-                    if (buffer.length > size) {
+-                        socket.unshift(buffer.subarray(size));
+-                    }
+-                    resolve(buffer.subarray(0, size));
+-                }
+-            };
+-            const onError = (err: Error) => {
+-                socket.removeListener('data', onData);
+-                reject(err);
+-            };
+-            socket.on('data', onData);
+-            socket.once('error', onError);
+-        });
+-    }
+-
+     private static readonly PTS_FLAG_CONFIG = 0x8000000000000000n;
+     private static readonly PTS_FLAG_KEYFRAME = 0x4000000000000000n;
+
+@@ -749,6 +698,10 @@ export class ScrcpyConnection extends Mw {
+             this.sendChannel(ChannelId.AUDIO, Buffer.concat([header, frame.data]));
+         });
+
++        // Drain any media that arrived with the headers only after the frame callbacks are in place.
++        this.videoSocket!.resume();
++        this.audioSocket!.resume();
++
+         // Control socket: device messages → channel 3 → WS
+         this.controlSocket!.on('data', (data: Buffer) => {
+             this.sendChannel(ChannelId.DEVICE_MSG, data);
+diff --git a/src/server/__tests__/scrcpyConnectionClose.test.ts b/src/server/__tests__/scrcpyConnectionClose.test.ts
+index fe3ca87..27e6608 100644
+--- a/src/server/__tests__/scrcpyConnectionClose.test.ts
++++ b/src/server/__tests__/scrcpyConnectionClose.test.ts
+@@ -1,6 +1,9 @@
++import { PassThrough } from 'node:stream';
++import { setImmediate } from 'node:timers/promises';
+ import { EventEmitter } from 'events';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { ACTION } from '../../common/Action';
++import { ChannelId } from '../../common/ChannelId';
+
+ /**
+  * Smoke row 8.27: a stream that FAILS mid-session has to say so. The browser
+@@ -74,23 +77,14 @@ class FakeWs extends EventEmitter {
+     }
+ }
+
+-class FakeSocket extends EventEmitter {
+-    public destroyed = false;
+-    destroy(): void {
+-        this.destroyed = true;
+-    }
+-    write(): boolean {
+-        return true;
+-    }
+-}
+-
+ type Internals = {
+     launchServer(options: unknown): void;
+     buildOptions(): unknown;
++    parseMetadata(): Promise<unknown>;
+     startForwarding(): void;
+-    videoSocket?: FakeSocket;
+-    audioSocket?: FakeSocket;
+-    controlSocket?: FakeSocket;
++    videoSocket?: PassThrough;
++    audioSocket?: PassThrough;
++    controlSocket?: PassThrough;
+ };
+
+ let ws: FakeWs;
+@@ -109,12 +103,12 @@ function open(): Internals {
+ }
+
+ /** Launch scrcpy-server and wire the device sockets, as a successful start does. */
+-function live(): { internals: Internals; child: EventEmitter; video: FakeSocket } {
++function live(): { internals: Internals; child: EventEmitter; video: PassThrough } {
+     const internals = open();
+     internals.launchServer(internals.buildOptions());
+-    internals.videoSocket = new FakeSocket();
+-    internals.audioSocket = new FakeSocket();
+-    internals.controlSocket = new FakeSocket();
++    internals.videoSocket = new PassThrough();
++    internals.audioSocket = new PassThrough();
++    internals.controlSocket = new PassThrough();
+     internals.startForwarding();
+     return { internals, child: h.children[0] as EventEmitter, video: internals.videoSocket };
+ }
+@@ -136,6 +130,37 @@ afterEach(() => {
+     vi.restoreAllMocks();
+ });
+
++describe('ScrcpyConnection initial media', () => {
++    it.each([0, 5, 13, 26])('preserves %i media bytes bundled with the video header', async (extra) => {
++        const session = open();
++        const video = new PassThrough();
++        const audio = new PassThrough();
++        Object.assign(session, { videoSocket: video, audioSocket: audio, controlSocket: new PassThrough() });
++        const header = Buffer.alloc(80);
++        header.write('h264', 64);
++        header.writeUInt32BE(0x80000000, 68);
++        header.writeUInt32BE(760, 72);
++        header.writeUInt32BE(1216, 76);
++        const config = Buffer.from('400000000000000000000001aa', 'hex');
++        const keyframe = Buffer.from('200000000000000000000001bb', 'hex');
++        const media = Buffer.concat([config, keyframe]);
++        const metadata = session.parseMetadata();
++        video.write(header.subarray(0, 63));
++        video.write(Buffer.concat([header.subarray(63), media.subarray(0, extra)]));
++        await setImmediate();
++        if (extra < media.length) video.write(media.subarray(extra));
++        await setImmediate();
++        audio.write(Buffer.concat([Buffer.from('opus'), config]));
++        expect(await metadata).toMatchObject({ videoCodec: 'h264', audioCodec: 'opus' });
++        session.startForwarding();
++        await setImmediate();
++        const sent = ws.send.mock.calls.map(([packet]) => packet as Buffer);
++        const data = (channel: ChannelId) => sent.filter((p) => p[0] === channel).map((p) => p[13]);
++        expect(data(ChannelId.VIDEO)).toEqual([0xaa, 0xbb]);
++        expect(data(ChannelId.AUDIO)).toEqual([0xaa]);
++    });
++});
++
+ describe('ScrcpyConnection — failure paths close with a code and a reason', () => {
+     it('uses 4005, the code a failed start has always sent', () => {
+         expect(SESSION_FAILED_CLOSE_CODE).toBe(4005);
+diff --git a/src/server/__tests__/scrcpyTunnelSockets.test.ts b/src/server/__tests__/scrcpyTunnelSockets.test.ts
+index 38fab5f..2f75389 100644
+--- a/src/server/__tests__/scrcpyTunnelSockets.test.ts
++++ b/src/server/__tests__/scrcpyTunnelSockets.test.ts
+@@ -1,3 +1,4 @@
++import { PassThrough } from 'node:stream';
+ import net from 'net';
+ import { describe, expect, it } from 'vitest';
+ import { AUDIO_DISABLED } from '../../common/ScrcpyCodec';
+@@ -5,8 +6,47 @@ import {
+     assembleReverseTunnelSockets,
+     createAudioDisabledSocket,
+     expectedTunnelSocketCount,
++    readSocketHeader,
+ } from '../scrcpyTunnelSockets';
+
++describe('readSocketHeader', () => {
++    it('keeps forward tunnel metadata behind the handshake byte', async () => {
++        const socket = new net.Socket();
++        const header = Buffer.alloc(80, 1);
++        const media = Buffer.from([2, 3]);
++        socket.unshift(Buffer.concat([Buffer.alloc(1), header, media]));
++        expect(await readSocketHeader(socket, 1, 2000)).toEqual(Buffer.from([0]));
++        expect(await readSocketHeader(socket, 80)).toEqual(header);
++        expect(socket.read()).toEqual(media);
++        socket.destroy();
++    });
++
++    it('reads the synthetic disabled audio status and releases the header listeners', async () => {
++        const socket = createAudioDisabledSocket();
++        const events = ['readable', 'end', 'close', 'error'];
++        const listeners = () => events.map((event) => socket.listeners(event));
++        const before = listeners();
++        const status = await readSocketHeader(socket, 4);
++        expect(status.readUInt32BE()).toBe(AUDIO_DISABLED);
++        expect(listeners()).toEqual(before);
++        socket.destroy();
++    });
++
++    it.each(['end', 'close', 'error', 'timeout'])('cleans up a partial header on %s', async (mode) => {
++        const pipe = new PassThrough();
++        const pending = readSocketHeader(pipe, 4, mode === 'timeout' ? 5 : 2000);
++        pipe.write(Buffer.of(1));
++        if (mode === 'end') pipe.end();
++        if (mode === 'close') pipe.destroy();
++        if (mode === 'error') pipe.destroy(new Error('device disconnected'));
++        await expect(pending).rejects.toThrow(
++            mode === 'timeout' ? /timeout/ : mode === 'error' ? /device disconnected/ : /closed/,
++        );
++        for (const kind of ['readable', 'end', 'close', 'error']) expect(pipe.listenerCount(kind)).toBe(0);
++        pipe.destroy();
++    });
++});
++
+ // Finding 8.13 — with audio=false the reverse-tunnel path still waited for
+ // three TCP connections and closed the WebSocket with
+ // `4005 Timeout waiting for 3 TCP connections (got 2)`. scrcpy-server skips the
+diff --git a/src/server/scrcpyTunnelSockets.ts b/src/server/scrcpyTunnelSockets.ts
+index b459790..2c78f64 100644
+--- a/src/server/scrcpyTunnelSockets.ts
++++ b/src/server/scrcpyTunnelSockets.ts
+@@ -1,3 +1,4 @@
++import type { Readable } from 'node:stream';
+ import net from 'net';
+ import { AUDIO_DISABLED } from '../common/ScrcpyCodec';
+
+@@ -38,3 +39,50 @@ export function assembleReverseTunnelSockets(accepted: net.Socket[], audioEnable
+     if (!videoSocket || !controlSocket) return accepted;
+     return [videoSocket, createAudioDisabledSocket(), controlSocket];
+ }
++
++/**
++ * Stay in readable mode between the dummy byte, metadata and FrameReader.
++ * Removing a 'data' listener leaves a socket flowing. Bytes arriving while
++ * we wait for another socket would then disappear, including the first SPS/PPS.
++ */
++export function readSocketHeader(socket: Readable, size: 1 | 4 | 80, timeoutMs?: number): Promise<Buffer> {
++    return new Promise((resolve, reject) => {
++        let timer: NodeJS.Timeout | undefined;
++        function cleanup(): void {
++            if (timer) clearTimeout(timer);
++            socket.off('readable', read);
++            socket.off('end', closed);
++            socket.off('close', closed);
++            socket.off('error', fail);
++        }
++        function fail(error: Error): void {
++            cleanup();
++            reject(error);
++        }
++        function closed(): void {
++            fail(new Error(`scrcpy socket closed before the ${size}-byte header`));
++        }
++        function read(): void {
++            const header: Buffer | null = socket.read(size);
++            if (header === null) return;
++            if (header.length !== size) {
++                closed();
++                return;
++            }
++            cleanup();
++            resolve(header);
++        }
++        if (socket.destroyed || socket.readableEnded) {
++            closed();
++            return;
++        }
++        if (timeoutMs !== undefined) {
++            timer = setTimeout(() => fail(new Error(`scrcpy header timeout after ${timeoutMs}ms`)), timeoutMs);
++        }
++        socket.once('error', fail);
++        socket.once('end', closed);
++        socket.once('close', closed);
++        socket.on('readable', read);
++        read();
++    });
++}

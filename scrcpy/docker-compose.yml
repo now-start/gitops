@@ -4,8 +4,13 @@ services:
     command: ["/bin/sh", "/start-web.sh"]
     networks: [default, usb_link]
     configs:
-      - source: start_web_v1
+      - source: start_web_v2
         target: /start-web.sh
+      # Only the web server needs the temporary 0.5.13 socket correction.
+      - source: scrcpy-web-0513-c7e4d1c8cb37
+        target: /app/dist/index.js
+      - source: media_hashes_v1
+        target: /app/server.sha256
       - source: usb_v1
         target: /usb.mjs
       - source: reconnect_v4
@@ -128,8 +133,12 @@ services:
 
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
-  start_web_v1:
+  start_web_v2:
     file: ./start-web.sh
+  scrcpy-web-0513-c7e4d1c8cb37:
+    external: true
+  media_hashes_v1:
+    file: ./media/server.sha256
   usb_v1:
     file: ./usb.mjs
   discovery_v2:
