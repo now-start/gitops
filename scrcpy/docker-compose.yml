@@ -27,7 +27,7 @@ services:
         target: /towerbot-release.mjs
       - source: towerbot_index_v1
         target: /app/dist/public/index.html
-      - source: towerbot_client_v2
+      - source: towerbot_client_v3
         target: /app/dist/public/towerbot-client.js
     volumes:
       - data:/data
@@ -157,7 +157,7 @@ configs:
     file: ./towerbot-release.mjs
   towerbot_index_v1:
     file: ./towerbot-index.html
-  towerbot_client_v2:
+  towerbot_client_v3:
     file: ./towerbot-client.js
 
 networks:

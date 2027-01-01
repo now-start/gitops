@@ -37,24 +37,45 @@
   class UpdateError extends Error {}
   const expired = '요청이 만료되었습니다. 버전을 다시 확인해 주세요.';
   const invalid = '업데이트 응답을 확인할 수 없습니다. 로그인 상태를 확인하고 다시 시도해 주세요.';
-  async function request(action, data) {
+  const login = '관리자 로그인이 필요합니다. 다시 로그인해 주세요.';
+  const isJson = response => response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() === 'application/json';
+
+  // A check may issue a fresh confirmation token but cannot start an install.
+  // Never replay apply or cancel, even when the server's reply is lost.
+  async function transmit(action, data, canRetry) {
+    const read = ['access', 'check', 'status'].includes(action);
     const options = {
       credentials: 'same-origin', mode: 'same-origin', cache: 'no-store',
-      redirect: 'error', signal: AbortSignal.timeout(30000),
+      redirect: read ? 'manual' : 'error',
     };
     if (data) Object.assign(options, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-TowerBot-Action': '1' },
       body: JSON.stringify(data),
     });
-    const result = await fetch('/_towerbot/' + action, options);
+    const send = () => fetch('/_towerbot/' + action, { ...options, signal: AbortSignal.timeout(30000) });
+    if (!read) return send();
+    let result;
+    try {
+      result = await send();
+    } catch (error) {
+      if (!['TypeError', 'TimeoutError'].includes(error?.name) || !canRetry()) throw error;
+      return send();
+    }
+    if ([502, 503, 504].includes(result.status) && !isJson(result) &&
+        !result.headers.has('retry-after') && canRetry()) return send();
+    return result;
+  }
+
+  async function request(action, data, canRetry) {
+    const result = await transmit(action, data, canRetry);
     if ([401, 403].includes(result.status)) {
       access = false;
       for (const ui of panels.values()) ui.revoke();
-      throw new UpdateError('관리자 로그인이 필요합니다. 다시 로그인해 주세요.');
+      throw new UpdateError(login);
     }
     if ([404, 410].includes(result.status)) throw new UpdateError(expired);
-    if (!result.headers.get('content-type')?.toLowerCase().includes('application/json')) throw new UpdateError(invalid);
+    if (!isJson(result)) throw new UpdateError(invalid);
     const body = await result.json().catch(() => null);
     if (!body || typeof body !== 'object') throw new UpdateError(invalid);
     if (!result.ok || body.state === 'expired') {
@@ -138,9 +159,12 @@
         }, job.state === 'waiting' ? 10000 : 3000);
       }
     }
-    async function send(action) {
+    function ready() {
       const card = root.closest(selector);
-      if (!access || pending || !card || !visible() || deviceId(card) !== device) return;
+      return access && root.isConnected && card && visible() && deviceId(card) === device;
+    }
+    async function send(action) {
+      if (pending || !ready()) return;
       const data = { device };
       if (action === 'apply') data.token = job.token;
       if (action === 'status' || action === 'cancel') data.jobId = job.jobId;
@@ -150,7 +174,9 @@
         action === 'cancel' ? '취소를 요청하고 있습니다.' : '업데이트를 요청하고 있습니다.');
       let message;
       try {
-        job = await request(action, data);
+        const reply = await request(action, data, ready);
+        if (!access) return;
+        job = reply;
         message = describe(job);
       } catch (error) {
         job = undefined; // Recover through check, never retry an install on a lost response.
@@ -158,7 +184,7 @@
           '연결을 확인해 주세요. 새로고침 후 같은 계정으로 로그인하고 타워봇 업데이트를 누르면 진행 상태를 확인할 수 있습니다.';
       } finally {
         pending = undefined;
-        draw(message);
+        if (access) draw(message);
         schedule();
       }
       if (cancelRequested) {
@@ -180,7 +206,14 @@
       } else if (cancellable(job)) return send('cancel');
     };
     draw('');
-    return { root, schedule, revoke() { actions.remove(); schedule(); } };
+    function revoke() {
+      job = undefined;
+      cancelRequested = false;
+      actions.remove();
+      draw(login);
+      schedule();
+    }
+    return { root, schedule, revoke };
   }
 
   const panels = new Map();
@@ -193,7 +226,9 @@
     }
     if (cards.size && access === undefined) {
       access = false;
-      request('access').then(admin => {
+      const present = () => visible() && [...document.querySelectorAll(selector)]
+        .some(row => cards.has(deviceId(row)));
+      request('access', undefined, present).then(admin => {
         if (admin) { access = true; sync(); }
       }).catch(() => {});
     }
