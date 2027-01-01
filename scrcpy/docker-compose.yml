@@ -16,6 +16,7 @@ services:
         fi
         node /reconnect.mjs &
         node /usb.mjs monitor &
+        node /towerbot.mjs &
         exec /app/start.sh
     networks: [default, usb_link]
     configs:
@@ -23,10 +24,26 @@ services:
         target: /usb.mjs
       - source: reconnect_v3
         target: /reconnect.mjs
+      - source: towerbot_v1
+        target: /towerbot.mjs
+      - source: towerbot_device_v1
+        target: /towerbot-device.mjs
+      - source: towerbot_release_v1
+        target: /towerbot-release.mjs
+      - source: towerbot_index_v1
+        target: /app/dist/public/index.html
+      - source: towerbot_client_v1
+        target: /app/dist/public/towerbot-client.js
     volumes:
       - data:/data
       - shared:/shared
       - discovery:/discovery:ro
+    healthcheck:
+      test: ["CMD", "node", "/towerbot.mjs", "--healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
     deploy:
       replicas: 1
       placement:
@@ -55,6 +72,11 @@ services:
         - traefik.http.routers.scrcpy.service=scrcpy
         - traefik.http.routers.scrcpy.entrypoints=private
         - traefik.http.services.scrcpy.loadbalancer.server.port=8000
+        - traefik.http.routers.scrcpy-towerbot.rule=Host(`scrcpy.nowstart.org`) && PathPrefix(`/_towerbot/`)
+        - traefik.http.routers.scrcpy-towerbot.entrypoints=private
+        - traefik.http.routers.scrcpy-towerbot.priority=110
+        - traefik.http.routers.scrcpy-towerbot.service=scrcpy-towerbot
+        - traefik.http.services.scrcpy-towerbot.loadbalancer.server.port=8011
 
   # Multicast stays on the LAN. This task has no ADB keys, database or web listener.
   discovery:
@@ -122,6 +144,16 @@ configs:
     file: ./discovery.mjs
   reconnect_v3:
     file: ./reconnect.mjs
+  towerbot_v1:
+    file: ./towerbot.mjs
+  towerbot_device_v1:
+    file: ./towerbot-device.mjs
+  towerbot_release_v1:
+    file: ./towerbot-release.mjs
+  towerbot_index_v1:
+    file: ./towerbot-index.html
+  towerbot_client_v1:
+    file: ./towerbot-client.js
 
 networks:
   usb_link:
