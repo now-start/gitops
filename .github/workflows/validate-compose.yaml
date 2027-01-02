@@ -5,7 +5,7 @@ on:
     paths:
       - "**/docker-compose.yml"
       - "scrcpy/*.mjs"
-      - "scrcpy/towerbot-*"
+      - "scrcpy/start-web.sh"
       - "scrcpy/usb/**"
       - ".github/workflows/validate-compose.yaml"
   push:
@@ -13,7 +13,7 @@ on:
     paths:
       - "**/docker-compose.yml"
       - "scrcpy/*.mjs"
-      - "scrcpy/towerbot-*"
+      - "scrcpy/start-web.sh"
       - "scrcpy/usb/**"
       - ".github/workflows/validate-compose.yaml"
 
@@ -55,7 +55,7 @@ jobs:
           node-version: '26'
           package-manager-cache: false
 
-      - name: Test scrcpy wireless, USB and TowerBot updates
+      - name: Test scrcpy startup, wireless reconnect and USB
         run: |
           node --test --test-concurrency=1 scrcpy/*.test.mjs
           python3 -B -m unittest discover -s scrcpy/usb
