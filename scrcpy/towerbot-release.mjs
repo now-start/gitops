@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { MAX_APK_BYTES, MAX_CODE, MIN_CODE, PACKAGE, isSha256, sameRelease, supportsVersion } from './towerbot-version.mjs';
 
-const latest = 'https://api.github.com/repos/now-start/towerbot/releases/latest';
-const downloads = 'https://github.com/now-start/towerbot/releases/download';
+// The legacy fork keeps its numeric ID even when the original name is reused.
+const releases = 'https://api.github.com/repositories/1503233292/releases';
+const latest = releases + '/latest';
+const apkUrls = new WeakMap();
 const signer = 'ce2b17cc2e1a1924195170587d8b486868c9a92f4102fbf26c707ac160d06285';
 const cache = '/data/towerbot-cache';
 const fail = () => { throw new Error('RELEASE'); };
@@ -15,11 +17,14 @@ function asset(release, name, limit) {
   const matches = release.assets.filter(a => a?.name === name);
   if (matches.length !== 1) fail();
   const [a] = matches;
-  const url = `${downloads}/${release.tag_name}/${name}`;
+  if (!Number.isSafeInteger(a.id) || a.id < 1) fail();
+  const url = `${releases}/assets/${a.id}`;
+  const validLink = ['towerbot', 'towerbot-legacy'].some(repo =>
+    a.browser_download_url === `https://github.com/now-start/${repo}/releases/download/${release.tag_name}/${name}`);
   if (a.state !== 'uploaded' ||
       !Number.isSafeInteger(a.size) || a.size < 1 || a.size > limit ||
       typeof a.digest !== 'string' || !a.digest.startsWith('sha256:') ||
-      (a.browser_download_url !== undefined && a.browser_download_url !== url)) fail();
+      (a.browser_download_url !== undefined && !validLink)) fail();
   const sha256 = a.digest.slice('sha256:'.length);
   if (!isSha256(sha256)) fail();
   return { url, size: a.size, sha256 };
@@ -32,6 +37,7 @@ async function download(source, output) {
     redirect: 'manual', signal,
     headers: { 'User-Agent': 'TowerBot-release', 'Accept-Encoding': 'identity' },
   };
+  if (source.url !== latest) options.headers.Accept = 'application/octet-stream';
   let response = await fetch(source.url, options);
   try {
     if (source.url !== latest && [301, 302, 303, 307, 308].includes(response.status)) {
@@ -68,14 +74,16 @@ async function metadata() {
   if (release.draft !== false || release.prerelease !== false || !Array.isArray(release.assets) ||
       !supportsVersion(version)) fail();
   const base = `TowerBot-${version}`;
-  const { size, sha256 } = asset(release, base + '.apk', MAX_APK_BYTES);
+  const { size, sha256, url } = asset(release, base + '.apk', MAX_APK_BYTES);
   const manifest = await download(asset(release, base + '.json', 4096));
   // This checks the published identity. Android must still verify the installed
   // package's signing identity on replacement. Never authorize a fresh install here.
   if (manifest.version !== version || manifest.package !== PACKAGE ||
       manifest.signer !== signer || manifest.sha256 !== sha256 ||
       !Number.isSafeInteger(manifest.code) || manifest.code < MIN_CODE || manifest.code > MAX_CODE) fail();
-  return Object.freeze({ version, code: manifest.code, sha256, size });
+  const meta = Object.freeze({ version, code: manifest.code, sha256, size });
+  apkUrls.set(meta, url);
+  return meta;
 }
 
 let cached;
@@ -131,7 +139,7 @@ async function prepare(meta) {
     const file = await fs.open(temp, 'wx', 0o600);
     try {
       try {
-        await download({ ...meta, url: `${downloads}/${meta.version}/${name}` }, file);
+        await download({ ...meta, url: apkUrls.get(meta) }, file);
         await file.sync();
       } finally {
         await file.close();
