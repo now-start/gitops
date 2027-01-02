@@ -1,0 +1,116 @@
+name: Android release artifact
+on:
+  workflow_call:
+    inputs:
+      application-id:
+        type: string
+        required: true
+      version-name:
+        type: string
+        required: true
+      version-code:
+        type: number
+        required: true
+      certificate-sha256:
+        type: string
+        required: true
+      java:
+        type: string
+        default: '17'
+      platform:
+        type: string
+        default: '35'
+      build-tools:
+        type: string
+        default: '35.0.0'
+      module:
+        type: string
+        default: app
+    secrets:
+      KEYSTORE_BASE64:
+        required: true
+      STORE_PASSWORD:
+        required: true
+      KEY_ALIAS:
+        required: true
+      KEY_PASSWORD:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    uses: ./.github/workflows/reusable-android-ci.yaml
+    with:
+      java: ${{ inputs.java }}
+      platform: ${{ inputs.platform }}
+      module: ${{ inputs.module }}
+      build-tools: ${{ inputs.build-tools }}
+
+  sign:
+    needs: build
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOOLS: ${{ inputs.build-tools }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+      - name: Verify package and version
+        env:
+          PACKAGE: ${{ inputs.application-id }}
+          VERSION: ${{ inputs.version-name }}
+          CODE: ${{ inputs.version-code }}
+        run: |
+          set -euo pipefail
+          [[ "$TOOLS" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$TOOLS"
+          bin="$ANDROID_HOME/build-tools/$TOOLS"
+          "$bin/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+          "$bin/aapt" dump badging aligned.apk > metadata
+          grep -Fq "package: name='$PACKAGE' versionCode='$CODE' versionName='$VERSION'" metadata
+          if grep -q '^application-debuggable' metadata; then exit 1; fi
+      - name: Sign without checking out caller code
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          mkdir dist
+          "$ANDROID_HOME/build-tools/$TOOLS/apksigner" sign --ks "$key" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --v4-signing-enabled false --out dist/release.apk aligned.apk
+      - name: Verify certificate and checksum
+        env:
+          EXPECTED: ${{ inputs.certificate-sha256 }}
+        run: |
+          set -euo pipefail
+          cd dist
+          bin="$ANDROID_HOME/build-tools/$TOOLS"
+          "$bin/zipalign" -c -P 16 4 release.apk
+          "$bin/apksigner" verify --print-certs release.apk > ../certificates
+          [[ "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]]
+          digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' ../certificates)
+          [[ "${digest,,}" == "${EXPECTED,,}" ]]
+          "$bin/aapt" dump badging release.apk > ../signed-metadata
+          cmp ../metadata ../signed-metadata
+          sha256sum release.apk > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-${{ inputs.module }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dist/release.apk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

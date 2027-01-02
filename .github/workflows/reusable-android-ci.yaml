@@ -1,0 +1,68 @@
+name: Android CI
+on:
+  workflow_call:
+    inputs:
+      java:
+        type: string
+        default: '17'
+      platform:
+        type: string
+        default: '35'
+      build-tools:
+        type: string
+        default: '35.0.0'
+      module:
+        type: string
+        default: app
+    outputs:
+      artifact:
+        description: Name of the unsigned APK artifact
+        value: ${{ jobs.build.outputs.artifact }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      artifact: ${{ steps.stage.outputs.name }}
+    env:
+      MODULE: ${{ inputs.module }}
+      PLATFORM: ${{ inputs.platform }}
+      TOOLS: ${{ inputs.build-tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java }}
+          cache: gradle
+      - name: Install Android SDK packages
+        run: |
+          [[ "$MODULE" =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]]
+          [[ "$PLATFORM" =~ ^[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$TOOLS" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$PLATFORM" "build-tools;$TOOLS"
+      - name: Check and build
+        run: |
+          ./gradlew --no-daemon ":$MODULE:lintDebug" ":$MODULE:testDebugUnitTest" \
+            ":$MODULE:assembleDebug" ":$MODULE:assembleRelease"
+      - id: stage
+        name: Require a single unsigned release APK
+        run: |
+          shopt -s nullglob
+          files=("$MODULE"/build/outputs/apk/release/*-unsigned.apk)
+          [[ ${#files[@]} == 1 && -s "${files[0]}" && ! -L "${files[0]}" ]]
+          mkdir "$RUNNER_TEMP/android-output"
+          cp "${files[0]}" "$RUNNER_TEMP/android-output/unsigned.apk"
+          echo "name=unsigned-$MODULE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.stage.outputs.name }}
+          path: ${{ runner.temp }}/android-output/unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
