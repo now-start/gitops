@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-const api = 'https://api.github.com/repos/now-start/towerbot/releases/latest';
+const api = 'https://api.github.com/repositories/1503233292/releases/latest';
+const jsonUrl = 'https://api.github.com/repositories/1503233292/releases/assets/10';
+const apkUrl = 'https://api.github.com/repositories/1503233292/releases/assets/11';
 const version = '1.6.32';
 const prefix = `https://github.com/now-start/towerbot/releases/download/${version}/`;
 const name = 'TowerBot-' + version;
@@ -23,7 +25,7 @@ const failure = { name: 'Error', message: 'RELEASE' };
 function fixture(fields = {}) {
   const json = JSON.stringify({ ...manifest, ...fields });
   const asset = (ext, bytes) => ({
-    name: name + ext, browser_download_url: prefix + name + ext,
+    id: ext === '.json' ? 10 : 11, name: name + ext, browser_download_url: prefix + name + ext,
     state: 'uploaded', size: bytes.length, digest: 'sha256:' + sha(bytes),
   });
   const release = {
@@ -40,14 +42,15 @@ async function setup(t) {
   const data = fixture();
   const handlers = new Map([
     [api, () => Response.json(data.release)],
-    [prefix + name + '.json', () => new Response(data.json)],
-    [prefix + name + '.apk', () => Response.redirect(cdn, 302)],
+    [jsonUrl, () => new Response(data.json)],
+    [apkUrl, () => Response.redirect(cdn, 302)],
     [cdn, () => new Response(apk)],
   ]);
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push(url);
     assert.equal(options.redirect, 'manual');
     assert.ok(options.signal instanceof AbortSignal);
+    if (url === jsonUrl || url === apkUrl) assert.equal(options.headers.Accept, 'application/octet-stream');
     return handlers.get(url)();
   });
   return { ...mod, calls, handlers, data };
@@ -80,7 +83,7 @@ test('concurrent metadata and APK calls share downloads and recheck the file on 
   const results = await Promise.all([latestRelease(), latestRelease()]);
   assert.deepEqual(results, [meta, meta]);
   assert.ok(Object.isFrozen(results[0]));
-  assert.deepEqual(calls, [api, prefix + name + '.json']);
+  assert.deepEqual(calls, [api, jsonUrl]);
   handlers.set(cdn, () => new Response(new ReadableStream({
     start(controller) {
       controller.enqueue(apk.subarray(0, 3));
@@ -91,7 +94,7 @@ test('concurrent metadata and APK calls share downloads and recheck the file on 
   const ready = { ...meta, apk: cache + '/' + name + '.apk' };
   assert.deepEqual(await Promise.all(results.map(prepareRelease)), [ready, ready]);
   assert.deepEqual(await prepareRelease({ ...meta }), ready);
-  assert.deepEqual(calls, [api, prefix + name + '.json', prefix + name + '.apk', cdn]);
+  assert.deepEqual(calls, [api, jsonUrl, apkUrl, cdn]);
   assert.deepEqual(await fs.readFile(path), apk);
   await fs.writeFile(path, Buffer.alloc(apk.length));
   await prepareRelease(meta);
@@ -120,6 +123,8 @@ for (const [key, mutate] of Object.entries({
   missingDigest: r => { delete r.assets[0].digest; },
   digestPrefix: r => { r.assets[0].digest = 'sha512:' + meta.sha256; },
   uppercaseDigest: r => { r.assets[0].digest = 'sha256:' + 'A'.repeat(64); },
+  invalidId: r => { r.assets[0].id = '../other'; },
+  missingId: r => { delete r.assets[1].id; },
   wrongUrl: r => { r.assets[0].browser_download_url = 'https://example.invalid'; },
   jsonHash: r => { r.assets[1].digest = 'sha256:' + '0'.repeat(64); },
   jsonLength: r => { r.assets[1].size++; },
@@ -130,7 +135,7 @@ for (const [key, mutate] of Object.entries({
     await assert.rejects(latestRelease(), failure);
     await assert.rejects(latestRelease(), failure);
     assert.equal(calls.filter(u => u === api).length, 1);
-    assert.ok(calls.every(u => u === api || u === prefix + name + '.json'));
+    assert.ok(calls.every(u => u === api || u === jsonUrl));
   });
 }
 
@@ -147,9 +152,9 @@ for (const [key, value] of [
 
 for (const [key, source, target] of [
   ['API', api, cdn],
-  ['host', prefix + name + '.json', 'https://release-assets.githubusercontent.com.example.invalid/'],
-  ['credentials', prefix + name + '.json', 'https://private@release-assets.githubusercontent.com/'],
-  ['HTTP', prefix + name + '.json', 'http://release-assets.githubusercontent.com/'],
+  ['host', jsonUrl, 'https://release-assets.githubusercontent.com.example.invalid/'],
+  ['credentials', jsonUrl, 'https://private@release-assets.githubusercontent.com/'],
+  ['HTTP', jsonUrl, 'http://release-assets.githubusercontent.com/'],
 ]) {
   test('do not follow a forbidden redirect: ' + key, async t => {
     const { latestRelease, handlers, calls } = await setup(t);
@@ -187,4 +192,14 @@ test('do not follow symlinks even when the linked APK has the expected hash', as
   await fs.symlink(other, path);
   await assert.rejects(prepareRelease(meta), failure);
   assert.equal(calls.length, 2);
+});
+
+test('legacy rename keeps both downloads pinned to the original repository ID', async t => {
+  const { latestRelease, prepareRelease, data, calls } = await setup(t);
+  await scratch(t);
+  for (const asset of data.release.assets) {
+    asset.browser_download_url = asset.browser_download_url.replace('/towerbot/', '/towerbot-legacy/');
+  }
+  await prepareRelease({ ...await latestRelease(), url: 'https://example.invalid' });
+  assert.deepEqual(calls, [api, jsonUrl, apkUrl, cdn]);
 });
