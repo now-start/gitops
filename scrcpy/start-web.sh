@@ -26,5 +26,4 @@ fi
 
 node /reconnect.mjs &
 node /usb.mjs monitor &
-node /towerbot.mjs &
 exec /app/start.sh

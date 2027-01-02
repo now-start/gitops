@@ -4,7 +4,7 @@ services:
     command: ["/bin/sh", "/start-web.sh"]
     networks: [default, usb_link]
     configs:
-      - source: start_web_v2
+      - source: start_web_v3
         target: /start-web.sh
       # Only the web server needs the temporary 0.5.13 socket correction.
       - source: scrcpy-web-0513-c7e4d1c8cb37
@@ -15,26 +15,19 @@ services:
         target: /usb.mjs
       - source: reconnect_v4
         target: /reconnect.mjs
-      - source: towerbot_v3
-        target: /towerbot.mjs
-      - source: towerbot_version_v1
-        target: /towerbot-version.mjs
-      - source: towerbot_jobs_v1
-        target: /towerbot-jobs.mjs
-      - source: towerbot_device_v3
-        target: /towerbot-device.mjs
-      - source: towerbot_release_v3
-        target: /towerbot-release.mjs
-      - source: towerbot_index_v1
-        target: /app/dist/public/index.html
-      - source: towerbot_client_v3
-        target: /app/dist/public/towerbot-client.js
     volumes:
       - data:/data
       - shared:/shared
       - discovery:/discovery:ro
     healthcheck:
-      test: ["CMD", "node", "/towerbot.mjs", "--healthcheck"]
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:8000/api/config', { signal: AbortSignal.timeout(2000) })
+          .then(async response => { await response.body?.cancel(); process.exitCode = response.ok ? 0 : 1; })
+          .catch(() => { process.exitCode = 1; })
       interval: 15s
       timeout: 5s
       retries: 5
@@ -67,11 +60,6 @@ services:
         - traefik.http.routers.scrcpy.service=scrcpy
         - traefik.http.routers.scrcpy.entrypoints=private
         - traefik.http.services.scrcpy.loadbalancer.server.port=8000
-        - traefik.http.routers.scrcpy-towerbot.rule=Host(`scrcpy.nowstart.org`) && PathPrefix(`/_towerbot/`)
-        - traefik.http.routers.scrcpy-towerbot.entrypoints=private
-        - traefik.http.routers.scrcpy-towerbot.priority=110
-        - traefik.http.routers.scrcpy-towerbot.service=scrcpy-towerbot
-        - traefik.http.services.scrcpy-towerbot.loadbalancer.server.port=8011
 
   # Multicast stays on the LAN. This task has no ADB keys, database or web listener.
   discovery:
@@ -133,7 +121,7 @@ services:
 
 # Swarm configs are immutable. Increment the suffix when changing the script.
 configs:
-  start_web_v2:
+  start_web_v3:
     file: ./start-web.sh
   scrcpy-web-0513-c7e4d1c8cb37:
     external: true
@@ -145,20 +133,6 @@ configs:
     file: ./discovery.mjs
   reconnect_v4:
     file: ./reconnect.mjs
-  towerbot_v3:
-    file: ./towerbot.mjs
-  towerbot_version_v1:
-    file: ./towerbot-version.mjs
-  towerbot_jobs_v1:
-    file: ./towerbot-jobs.mjs
-  towerbot_device_v3:
-    file: ./towerbot-device.mjs
-  towerbot_release_v3:
-    file: ./towerbot-release.mjs
-  towerbot_index_v1:
-    file: ./towerbot-index.html
-  towerbot_client_v3:
-    file: ./towerbot-client.js
 
 networks:
   usb_link:

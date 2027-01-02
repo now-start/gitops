@@ -34,9 +34,8 @@ function fixture(t) {
     const result = run();
     assert.equal(result.status, 0, result.stderr);
     const lines = result.stdout.trim().split('\n');
-    for (const expected of ['/reconnect.mjs', '/usb.mjs monitor', '/towerbot.mjs', 'web']) {
-      assert.equal(lines.filter(line => line === expected).length, 1);
-    }
+    const services = lines.filter(line => line === 'web' || line.includes('.mjs'));
+    assert.deepEqual(services.sort(), ['/reconnect.mjs', '/usb.mjs monitor', 'web']);
     return result;
   }
   return { root, logs, config, server, start, run };
